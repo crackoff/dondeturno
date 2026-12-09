@@ -29,7 +29,6 @@ export const adminEs = {
   back: 'Volver',
   loadError: 'No pudimos cargar los datos.',
   saved: 'Cambios guardados.',
-  more: ({ n }: { n: number }) => `y ${n} más`,
   dash: '—',
 
   // Confirmation flow (actions that cancel bookings)
@@ -127,7 +126,6 @@ export const adminEs = {
   'classForm.roster': ({ date }: { date: string }) => `Anotados · ${date}`,
   'classForm.rosterTitle': 'Anotados',
   'classForm.rosterEmpty': 'Nadie anotado todavía.',
-  'classForm.rosterAll': 'Ver lista completa',
   'classForm.add': 'Agregar clase',
   'classForm.created': 'Clase agregada.',
   'classForm.createdMany': ({ n }: { n: number }) => `${n} clases agregadas.`,
@@ -161,9 +159,8 @@ export const adminEs = {
   'deleteClass.once': ({ name, date }: { name: string; date: string }) => `Se borra la clase de ${name} del ${date}.`,
   'deleteClass.done': 'Clase eliminada.',
 
-  'roster.title': ({ name, date }: { name: string; date: string }) => `${name} · ${date}`,
-  'roster.count': ({ n, cap }: { n: number; cap: number }) => `${n} de ${cap} lugares ocupados`,
   'roster.hold': 'En pausa',
+  'roster.whatsapp': ({ name }: { name: string }) => `Escribir a ${name} por WhatsApp`,
 
   // ───────── Actividades ─────────
   'activities.title': 'Actividades',

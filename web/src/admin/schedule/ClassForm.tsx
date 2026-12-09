@@ -19,7 +19,7 @@ import {
   type AdminSession,
   type Schedule,
 } from '../api'
-import { ErrorBox, FieldError, FormDialog } from '../common'
+import { ErrorBox, FieldError, FormDialog, LoadState } from '../common'
 import type { ConfirmFlow } from '../confirm'
 import {
   buildCreate,
@@ -67,10 +67,9 @@ export interface ClassFormProps {
   confirm: ConfirmFlow
   onClose: () => void
   onCancelDate: (s: AdminSession) => void
-  onRoster: (s: AdminSession) => void
 }
 
-export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClose, onCancelDate, onRoster }: ClassFormProps): ReactElement {
+export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClose, onCancelDate }: ClassFormProps): ReactElement {
   const session = mode.kind === 'edit' ? mode.session : undefined
   const tpl = session?.template ?? null
   const isWeekly = !!session && session.template_id !== null && tpl !== null
@@ -421,17 +420,17 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
 
       <ErrorBox info={error} />
 
-      {session && !cancelled && <PanelRoster slug={slug} session={session} onRoster={() => onRoster(session)} />}
+      {session && !cancelled && <PanelRoster slug={slug} session={session} />}
     </FormDialog>
   )
 }
 
-function PanelRoster({ slug, session, onRoster }: { slug: string; session: AdminSession; onRoster: () => void }): ReactElement {
+function PanelRoster({ slug, session }: { slug: string; session: AdminSession }): ReactElement {
   const roster = useRoster(slug, session.booked_count > 0 ? session.id : undefined)
   const list = roster.data?.students ?? []
   return (
     <div className="border-t border-bd pt-3.5">
-      <div className="mb-1.5 flex items-baseline justify-between">
+      <div className="mb-1 flex items-baseline justify-between">
         <span className="text-[13px] font-semibold text-tx2">{t('classForm.roster', { date: dateShort(session.local_date) })}</span>
         <span className="text-[13px] font-semibold tabular-nums">
           {session.booked_count} / {session.capacity}
@@ -439,21 +438,10 @@ function PanelRoster({ slug, session, onRoster }: { slug: string; session: Admin
       </div>
       {session.booked_count === 0 ? (
         <p className="m-0 text-[13px] text-tx3">{t('classForm.rosterEmpty')}</p>
+      ) : roster.isPending || roster.isError ? (
+        <LoadState error={roster.error} onRetry={() => void roster.refetch()} className="py-4" />
       ) : (
-        <>
-          {list.slice(0, 4).map((e) => (
-            <RosterRow key={e.booking_id} entry={e} />
-          ))}
-          {list.length > 0 && (
-            <button
-              type="button"
-              onClick={onRoster}
-              className="border-0 bg-transparent pt-1 pl-[38px] text-left text-[13px] text-tx3 hover:text-ac"
-            >
-              {list.length > 4 ? `${t('more', { n: list.length - 4 })} · ${t('classForm.rosterAll')}` : t('classForm.rosterAll')}
-            </button>
-          )}
-        </>
+        list.map((e) => <RosterRow key={e.booking_id} entry={e} />)
       )}
     </div>
   )

@@ -1,5 +1,5 @@
 // Horarios (AdminSchedule / AdminMobileSchedule): schedule tabs or picker, week navigation, grid (desktop)
-// or day list (phones). Class form, roster, cancel, delete and schedule CRUD are popups (sheets on phones).
+// or day list (phones). Class form (with the booked students), cancel, delete and schedule CRUD are popups (sheets on phones).
 // On the grid a click on an empty half-hour slot opens "Nueva clase" at that day and time.
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useMemo, useState, type ReactElement } from 'react'
@@ -30,7 +30,7 @@ import { addDays, dateLong, isIsoDate, mondayOf, todayIn, weekLabel, type IsoDat
 import { useIsDesktop } from '../lib/useMediaQuery'
 import { layoutWeek } from '../lib/weekGrid'
 import { ClassForm, type ClassFormMode } from './ClassForm'
-import { CancelClassDialog, RosterDialog } from './dialogs'
+import { CancelClassDialog } from './dialogs'
 import { MobileWeek } from './MobileWeek'
 import { ScheduleDialog } from './ScheduleDialog'
 import { WeekGrid } from './WeekGrid'
@@ -56,7 +56,6 @@ export function SchedulePage(): ReactElement {
 
   const [form, setForm] = useState<ClassFormMode | null>(null)
   const [cancelling, setCancelling] = useState<AdminSession | null>(null)
-  const [roster, setRoster] = useState<AdminSession | null>(null)
   const [scheduleDialog, setScheduleDialog] = useState<ScheduleDialogState>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [day, setDay] = useState<IsoDate | null>(null)
@@ -126,7 +125,6 @@ export function SchedulePage(): ReactElement {
           onDone={() => setForm(null)}
         />
       )}
-      {roster && <RosterDialog slug={slug} session={roster} onClose={() => setRoster(null)} />}
       {confirm.dialog}
     </>
   )
@@ -177,7 +175,6 @@ export function SchedulePage(): ReactElement {
         confirm={confirm}
         onClose={() => setForm(null)}
         onCancelDate={(s) => setCancelling(s)}
-        onRoster={(s) => setRoster(s)}
       />
     ) : null
 
@@ -274,7 +271,6 @@ export function SchedulePage(): ReactElement {
             sessions={sessions}
             onEdit={(s) => setForm({ kind: 'edit', session: s })}
             onCancel={(s) => setCancelling(s)}
-            onRoster={(s) => setRoster(s)}
           />
         )}
         {formDialog}

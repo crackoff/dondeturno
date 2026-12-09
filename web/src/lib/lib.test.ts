@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Me, Membership } from '@/api/types'
 import { initials } from './initials'
-import { countryInfo, formatPhone } from './phone'
+import { countryInfo, formatPhone, whatsAppUrl } from './phone'
 import { findStaffMembership, homePath, isSafeAppPath, panelLinks, rememberAfterLogin, staffGyms, takeAfterLogin } from './session'
 
 const gym = (slug: string): Membership['gym'] => ({
@@ -39,6 +39,7 @@ describe('phone', () => {
     expect(formatPhone('+59899123456')).toBe('+598 99 123 456')
     expect(formatPhone('+5491155550142')).toBe('+54 9 11 5555-0142')
     expect(formatPhone('+5511912345678')).toBe('+55 11 91234-5678')
+    expect(whatsAppUrl('+59891916049')).toBe('https://wa.me/59891916049')
   })
 })
 

@@ -6,6 +6,7 @@ import { adminT as t } from '@/i18n/admin'
 import { cx } from '@/lib/cx'
 import { Button, IconChevronDown, Tag } from '@/ui'
 import { useRoster, type AdminSession } from '../api'
+import { LoadState } from '../common'
 import { dayNumber, weekDates, weekdayShort, type IsoDate } from '../lib/dates'
 import { RosterRow } from './dialogs'
 
@@ -18,10 +19,9 @@ export interface MobileWeekProps {
   sessions: AdminSession[]
   onEdit: (s: AdminSession) => void
   onCancel: (s: AdminSession) => void
-  onRoster: (s: AdminSession) => void
 }
 
-export function MobileWeek({ slug, monday, today, selectedDay, onSelectDay, sessions, onEdit, onCancel, onRoster }: MobileWeekProps): ReactElement {
+export function MobileWeek({ slug, monday, today, selectedDay, onSelectDay, sessions, onEdit, onCancel }: MobileWeekProps): ReactElement {
   const [openId, setOpenId] = useState<number | null>(null)
   const days = weekDates(monday)
   const groups = days
@@ -74,7 +74,6 @@ export function MobileWeek({ slug, monday, today, selectedDay, onSelectDay, sess
                     onToggle={() => setOpenId(openId === s.id ? null : s.id)}
                     onEdit={() => onEdit(s)}
                     onCancel={() => onCancel(s)}
-                    onRoster={() => onRoster(s)}
                   />
                 ))}
               </div>
@@ -93,7 +92,6 @@ function ClassCard({
   onToggle,
   onEdit,
   onCancel,
-  onRoster,
 }: {
   slug: string
   session: AdminSession
@@ -101,7 +99,6 @@ function ClassCard({
   onToggle: () => void
   onEdit: () => void
   onCancel: () => void
-  onRoster: () => void
 }): ReactElement {
   const cancelled = s.status === 'cancelled'
   const full = s.booked_count >= s.capacity
@@ -146,7 +143,7 @@ function ClassCard({
       </button>
       {open && (
         <div className="border-t border-bd px-3.5 pt-2.5 pb-3.5">
-          {!cancelled && <CardRoster slug={slug} session={s} onRoster={onRoster} />}
+          {!cancelled && <CardRoster slug={slug} session={s} />}
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onEdit}>
               {t('schedule.editClass')}
@@ -163,27 +160,18 @@ function ClassCard({
   )
 }
 
-function CardRoster({ slug, session, onRoster }: { slug: string; session: AdminSession; onRoster: () => void }): ReactElement {
+function CardRoster({ slug, session }: { slug: string; session: AdminSession }): ReactElement {
   const roster = useRoster(slug, session.booked_count > 0 ? session.id : undefined)
   const list = roster.data?.students ?? []
   return (
     <div className="mb-3">
-      <div className="mb-1.5 text-xs font-semibold text-tx3">{t('classForm.rosterTitle')}</div>
+      <div className="mb-1 text-xs font-semibold text-tx3">{t('classForm.rosterTitle')}</div>
       {session.booked_count === 0 ? (
         <p className="m-0 text-[13px] text-tx3">{t('classForm.rosterEmpty')}</p>
+      ) : roster.isPending || roster.isError ? (
+        <LoadState error={roster.error} onRetry={() => void roster.refetch()} className="py-4" />
       ) : (
-        <>
-          {list.slice(0, 4).map((e) => (
-            <div key={e.booking_id} className="py-[3px]">
-              <RosterRow entry={e} size={30} />
-            </div>
-          ))}
-          {list.length > 4 && (
-            <button type="button" onClick={onRoster} className="border-0 bg-transparent py-0.5 pl-10 text-[13px] text-tx3 underline-offset-2 hover:underline">
-              {t('more', { n: list.length - 4 })}
-            </button>
-          )}
-        </>
+        list.map((e) => <RosterRow key={e.booking_id} entry={e} />)
       )}
     </div>
   )
