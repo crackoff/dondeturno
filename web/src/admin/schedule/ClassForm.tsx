@@ -1,10 +1,12 @@
-// "Nueva clase" / "Editar clase" (AdminSchedule side panel; a sheet on phones).
+// "Nueva clase" / "Editar clase": a popup on desktop, a bottom sheet on phones.
+// New weekly classes can take several weekdays at once (one template per day, created atomically).
 // For a weekly class the Repetición switch chooses what to change: "Cada semana" edits the template
-// (all future weeks), "Una sola vez" edits only this date.
+// (all future weeks), "Una sola vez" edits only this date. Times are 24-hour (TimeField).
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactElement } from 'react'
 import { adminT as t } from '@/i18n/admin'
-import { Alert, Button, IconRepeat, Input, Label, Segmented, Select, toast } from '@/ui'
+import { cx } from '@/lib/cx'
+import { Alert, Button, FieldHint, IconRepeat, Input, Label, Segmented, Select, toast } from '@/ui'
 import {
   useCreateSession,
   useCreateTemplate,
@@ -17,13 +19,15 @@ import {
   type AdminSession,
   type Schedule,
 } from '../api'
-import { ErrorBox, FieldError, SidePanel } from '../common'
+import { ErrorBox, FieldError, FormDialog } from '../common'
 import type { ConfirmFlow } from '../confirm'
 import {
   buildCreate,
   hasErrors,
   sessionDiff,
+  sortedDays,
   templateDiff,
+  toggleDay,
   validateClass,
   valuesFromSession,
   valuesFromTemplate,
@@ -31,18 +35,28 @@ import {
   type ClassValues,
   type Repeat,
 } from '../lib/classForm'
-import { dateLong, dateShort, durationBetween, endTime, weekdayOf, type IsoDate } from '../lib/dates'
+import { addDays, dateLong, dateShort, durationBetween, endTime, weekdayOf, weekdayShort, type IsoDate } from '../lib/dates'
 import { useAdminError, type AdminErrorInfo } from '../lib/errors'
 import { RosterRow } from './dialogs'
+import { TimeField } from './TimeField'
 import { dayName } from './WeekGrid'
 
 const WEEKDAY_PLURAL = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos']
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7]
+/** A Monday, to name weekdays with the shared short format ("Lun", "Mar", …). */
+const A_MONDAY = '2026-12-07'
 
 export function weekdayPlural(weekday: number): string {
   return WEEKDAY_PLURAL[weekday - 1] ?? ''
 }
 
-export type ClassFormMode = { kind: 'create'; date: IsoDate } | { kind: 'edit'; session: AdminSession }
+/** "lunes, miércoles y viernes" */
+export function weekdaysPlural(days: readonly number[]): string {
+  return new Intl.ListFormat('es', { style: 'long', type: 'conjunction' }).format(sortedDays(days).map(weekdayPlural))
+}
+
+/** `start`: time picked on the grid ("10:30"). */
+export type ClassFormMode = { kind: 'create'; date: IsoDate; start?: string } | { kind: 'edit'; session: AdminSession }
 
 export interface ClassFormProps {
   slug: string
@@ -69,7 +83,9 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
   const initialValues = (r: Repeat): ClassValues => {
     if (!session) {
       const date = mode.kind === 'create' ? mode.date : ''
-      return { activityId: null, weekday: weekdayOf(date), date, start: '09:00', end: '10:00', capacity: '' }
+      const start = (mode.kind === 'create' && mode.start) || '09:00'
+      const wd = weekdayOf(date)
+      return { activityId: null, weekday: wd, weekdays: [wd], date, start, end: endTime(start, 60), capacity: '' }
     }
     if (r === 'weekly' && tpl) return valuesFromTemplate(tpl, session.local_date)
     return valuesFromSession(session)
@@ -89,7 +105,9 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
   const deleteSession = useDeleteSession(slug)
   const saving = createTemplate.isPending || createSession.isPending || updateTemplate.isPending || updateSession.isPending
 
-  const errors: ClassErrors = touched ? validateClass(values, repeat) : {}
+  const creating = !session
+  const multiDays = creating && repeat === 'weekly'
+  const errors: ClassErrors = touched ? validateClass(values, repeat, creating) : {}
   const set = (patch: Partial<ClassValues>): void => setValues((v) => ({ ...v, ...patch }))
 
   const choices = activities.filter((a) => a.active || a.id === values.activityId)
@@ -121,13 +139,14 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
   const save = async (): Promise<void> => {
     setTouched(true)
     setError(null)
-    if (hasErrors(validateClass(values, repeat))) return
+    if (hasErrors(validateClass(values, repeat, creating))) return
     try {
       if (!session) {
         const req = buildCreate(values, repeat, schedule.id)
+        const n = req.kind === 'template' ? (req.body.weekdays?.length ?? 1) : 1
         if (req.kind === 'template') await createTemplate.mutateAsync(req.body)
         else await createSession.mutateAsync(req.body)
-        done(t('classForm.created'))
+        done(n > 1 ? t('classForm.createdMany', { n }) : t('classForm.created'))
         return
       }
       if (repeat === 'weekly' && tpl) {
@@ -177,7 +196,7 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
     if (session && isWeekly && repeat === 'once') return t('classForm.scopeOneText', { date: dateShort(session.local_date) })
     if (repeat === 'once') return t('classForm.onceText', { date: values.date ? dateShort(values.date) : '…' })
     return t('classForm.repeatsText', {
-      day: weekdayPlural(values.weekday),
+      day: multiDays ? (values.weekdays.length > 0 ? weekdaysPlural(values.weekdays) : '…') : weekdayPlural(values.weekday),
       from: dateLong(tpl?.valid_from ?? schedule.valid_from),
       to: dateLong(tpl?.valid_to ?? schedule.valid_to),
     })
@@ -185,9 +204,26 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
 
   const noActivities = !session && activities.filter((a) => a.active).length === 0
 
+  const capacityField = (
+    <div>
+      <Label htmlFor="cf-cap">{t('classForm.capacity')}</Label>
+      <Input
+        id="cf-cap"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={500}
+        value={values.capacity}
+        disabled={readOnly}
+        invalid={errors.capacity}
+        aria-describedby={errors.capacity ? 'cf-cap-err' : undefined}
+        onChange={(e) => set({ capacity: e.target.value })}
+      />
+    </div>
+  )
+
   return (
-    <SidePanel
-      open
+    <FormDialog
       onClose={onClose}
       title={session ? t('classForm.editTitle') : t('classForm.newTitle')}
       subtitle={
@@ -279,12 +315,46 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
         </fieldset>
       )}
 
+      {multiDays && (
+        <fieldset className="m-0 border-0 p-0" aria-describedby={errors.weekdays ? 'cf-days-err' : 'cf-days-hint'}>
+          <legend className="lbl" style={{ padding: 0 }}>
+            {t('classForm.days')}
+          </legend>
+          <div className="flex gap-1.5">
+            {WEEKDAYS.map((d) => {
+              const on = values.weekdays.includes(d)
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={dayName(d)}
+                  onClick={() => set({ weekdays: toggleDay(values.weekdays, d) })}
+                  className={cx(
+                    'flex h-10 min-w-0 flex-1 items-center justify-center rounded-[10px] border p-0 text-[13px] font-semibold',
+                    on ? 'border-ac bg-ac text-acfg' : 'border-bd bg-sf text-tx2',
+                    errors.weekdays && !on && 'border-dng',
+                  )}
+                >
+                  {weekdayShort(addDays(A_MONDAY, d - 1))}
+                </button>
+              )
+            })}
+          </div>
+          {errors.weekdays ? (
+            <FieldError id="cf-days-err">{t('classForm.err.weekdays')}</FieldError>
+          ) : (
+            <FieldHint id="cf-days-hint">{t('classForm.daysHint')}</FieldHint>
+          )}
+        </fieldset>
+      )}
+
       <div className="grid grid-cols-2 gap-3">
-        {repeat === 'weekly' ? (
+        {multiDays ? null : repeat === 'weekly' ? (
           <div>
             <Label htmlFor="cf-day">{t('classForm.day')}</Label>
             <Select id="cf-day" value={values.weekday} onChange={(e) => set({ weekday: Number(e.target.value) })}>
-              {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+              {WEEKDAYS.map((d) => (
                 <option key={d} value={d}>
                   {dayName(d)}
                 </option>
@@ -306,46 +376,31 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
             />
           </div>
         )}
-        <div>
-          <Label htmlFor="cf-cap">{t('classForm.capacity')}</Label>
-          <Input
-            id="cf-cap"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={500}
-            value={values.capacity}
-            disabled={readOnly}
-            invalid={errors.capacity}
-            aria-describedby={errors.capacity ? 'cf-cap-err' : undefined}
-            onChange={(e) => set({ capacity: e.target.value })}
-          />
-        </div>
+        {!multiDays && capacityField}
         <div>
           <Label htmlFor="cf-from">{t('classForm.start')}</Label>
-          <Input
+          <TimeField
             id="cf-from"
-            type="time"
-            step={300}
+            label={t('classForm.start')}
             value={values.start}
             disabled={readOnly}
             invalid={errors.time}
-            onChange={(e) => changeStart(e.target.value)}
+            onChange={changeStart}
           />
         </div>
         <div>
           <Label htmlFor="cf-to">{t('classForm.end')}</Label>
-          <Input
+          <TimeField
             id="cf-to"
-            type="time"
-            step={300}
+            label={t('classForm.end')}
             value={values.end}
             disabled={readOnly}
             invalid={errors.time}
-            aria-describedby={errors.time ? 'cf-time-err' : undefined}
-            onChange={(e) => set({ end: e.target.value })}
+            describedBy={errors.time ? 'cf-time-err' : undefined}
+            onChange={(end) => set({ end })}
           />
         </div>
+        {multiDays && capacityField}
       </div>
       <FieldError id="cf-time-err">{errors.time && t('classForm.err.time')}</FieldError>
       <FieldError id="cf-cap-err">{errors.capacity && t('classForm.err.capacity')}</FieldError>
@@ -367,7 +422,7 @@ export function ClassForm({ slug, tz, schedule, activities, mode, confirm, onClo
       <ErrorBox info={error} />
 
       {session && !cancelled && <PanelRoster slug={slug} session={session} onRoster={() => onRoster(session)} />}
-    </SidePanel>
+    </FormDialog>
   )
 }
 

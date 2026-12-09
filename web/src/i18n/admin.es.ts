@@ -79,6 +79,11 @@ export const adminEs = {
     `${name}, ${day} ${from} a ${to}${once ? ', clase única' : ''}${cancelled ? ', cancelada' : ''}`,
   'schedule.editClass': 'Editar clase',
   'schedule.cancelDate': 'Cancelar esta fecha',
+  'schedule.gridHint': 'Hacé clic en un horario libre para agregar una clase.',
+  'schedule.slotAria': ({ day, time }: { day: string; time: string }) => `${day}, ${time}: agregar clase`,
+  'schedule.slotHelp': 'Flechas arriba y abajo cambian la hora, izquierda y derecha el día. Enter agrega una clase.',
+  'time.hour': ({ field }: { field: string }) => `${field}: hora`,
+  'time.minute': ({ field }: { field: string }) => `${field}: minutos`,
 
   // Schedule dialog
   'scheduleForm.newTitle': 'Nuevo horario',
@@ -99,7 +104,7 @@ export const adminEs = {
     `Se borra ${name} con todas sus clases. Los estudiantes dejan de verlo. No se puede deshacer.`,
   'scheduleDelete.done': 'Horario eliminado.',
 
-  // Class form (panel on desktop, sheet on phones)
+  // Class form (popup on desktop, sheet on phones)
   'classForm.newTitle': 'Nueva clase',
   'classForm.editTitle': 'Editar clase',
   'classForm.activity': 'Actividad',
@@ -112,6 +117,8 @@ export const adminEs = {
   'classForm.scopeOne': 'Solo esta fecha',
   'classForm.scope': 'Qué cambiar',
   'classForm.day': 'Día',
+  'classForm.days': 'Días',
+  'classForm.daysHint': 'Elegí uno o más días: se crea una clase semanal por cada día.',
   'classForm.date': 'Fecha',
   'classForm.capacity': 'Cupo',
   'classForm.start': 'Empieza',
@@ -132,6 +139,8 @@ export const adminEs = {
   'classForm.rosterAll': 'Ver lista completa',
   'classForm.add': 'Agregar clase',
   'classForm.created': 'Clase agregada.',
+  'classForm.createdMany': ({ n }: { n: number }) => `${n} clases agregadas.`,
+  'classForm.err.weekdays': 'Elegí al menos un día.',
   'classForm.saved': 'Clase guardada.',
   'classForm.err.activity': 'Elegí una actividad.',
   'classForm.err.time': 'La hora de fin tiene que ser después de la de inicio.',

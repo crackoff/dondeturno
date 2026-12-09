@@ -1,10 +1,14 @@
 // Desktop week grid (AdminSchedule artboard): days across, 15-minute rows down, overlapping classes in lanes.
-import type { CSSProperties, ReactElement } from 'react'
+// Like a calendar app, the half-hour slot under the pointer is highlighted with its time, and a click on an
+// empty slot creates a class there. Keyboard: each day column is one tab stop; arrows move the slot
+// (up/down) or the day (left/right), Enter creates.
+import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
 import { adminT as t } from '@/i18n/admin'
 import { cx } from '@/lib/cx'
+import { IconPlus } from '@/ui'
 import type { AdminSession } from '../api'
-import { dayNumber, weekdayOf, weekdayShort, type IsoDate } from '../lib/dates'
-import { ROW_PX, type WeekGridLayout } from '../lib/weekGrid'
+import { dayNumber, minutesToTime, weekdayOf, weekdayShort, type IsoDate } from '../lib/dates'
+import { moveSlot, ROW_PX, slotAt, slotPlacement, type WeekGridLayout } from '../lib/weekGrid'
 
 const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 
@@ -17,7 +21,16 @@ export interface WeekGridProps {
   today: IsoDate
   selectedId?: number
   onPick: (s: AdminSession) => void
+  /** Click / Enter on an empty slot: create a class on that day at that time ("10:30"). */
+  onCreateAt?: (date: IsoDate, time: string) => void
 }
+
+interface Slot {
+  date: IsoDate
+  min: number
+}
+
+const DEFAULT_SLOT = 9 * 60
 
 export function sessionCount(s: AdminSession): string {
   const n = t('schedule.count', { n: s.booked_count, cap: s.capacity })
@@ -25,9 +38,58 @@ export function sessionCount(s: AdminSession): string {
   return s.template_id === null ? `${t('schedule.once')} · ${n}` : n
 }
 
-export function WeekGrid({ layout, today, selectedId, onPick }: WeekGridProps): ReactElement {
+export function WeekGrid({ layout, today, selectedId, onPick, onCreateAt }: WeekGridProps): ReactElement {
   const cols: CSSProperties = { gridTemplateColumns: `52px repeat(${layout.columns - 1}, minmax(0, 1fr))` }
   const minWidth = Math.max(720, 52 + (layout.columns - 1) * 84)
+  const helpId = useId()
+  const [slot, setSlot] = useState<Slot | null>(null)
+  const [announce, setAnnounce] = useState('')
+  const lastMin = useRef<number | null>(null)
+  const pointerDown = useRef(false)
+  const columns = useRef(new Map<IsoDate, HTMLDivElement>())
+
+  const clampMin = (min: number): number => moveSlot(min, 0, layout)
+  const dayLabel = (date: IsoDate): string => `${dayName(weekdayOf(date))} ${dayNumber(date)}`
+  const pointerSlot = (e: MouseEvent<HTMLDivElement>): number =>
+    slotAt(e.clientY - e.currentTarget.getBoundingClientRect().top, layout)
+
+  const show = (next: Slot, kbd = false): void => {
+    lastMin.current = next.min
+    setSlot((cur) => (cur && cur.date === next.date && cur.min === next.min ? cur : next))
+    if (kbd) setAnnounce(t('schedule.slotAria', { day: dayLabel(next.date), time: minutesToTime(next.min) }))
+  }
+
+  const create = (date: IsoDate, min: number): void => onCreateAt?.(date, minutesToTime(min))
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>, date: IsoDate): void => {
+    const cur = slot?.date === date ? slot.min : clampMin(lastMin.current ?? DEFAULT_SLOT)
+    const i = layout.days.findIndex((d) => d.date === date)
+    switch (e.key) {
+      case 'ArrowUp':
+      case 'ArrowDown':
+        e.preventDefault()
+        show({ date, min: moveSlot(cur, e.key === 'ArrowUp' ? -1 : 1, layout) }, true)
+        return
+      case 'ArrowLeft':
+      case 'ArrowRight': {
+        const next = layout.days[i + (e.key === 'ArrowLeft' ? -1 : 1)]
+        if (!next) return
+        e.preventDefault()
+        lastMin.current = cur
+        columns.current.get(next.date)?.focus()
+        return
+      }
+      case 'Enter':
+      case ' ':
+        e.preventDefault()
+        create(date, cur)
+        return
+    }
+  }
+
+  const slotDay = slot ? layout.days.find((d) => d.date === slot.date) : undefined
+  const placed = slot && slotDay ? slotPlacement(slot.min, layout) : null
+
   return (
     <section aria-label={t('schedule.grid')} className="overflow-x-auto rounded-2xl border border-bd bg-sf">
       <div style={{ minWidth }}>
@@ -68,17 +130,65 @@ export function WeekGrid({ layout, today, selectedId, onPick }: WeekGridProps): 
               {h.label}
             </div>
           ))}
-          {layout.days.map((d) => (
+          {layout.days.map((d) => {
+            const style: CSSProperties = {
+              gridColumn: `${d.col} / span ${d.lanes}`,
+              gridRow: `1 / span ${layout.rows}`,
+              background: d.date === today ? 'color-mix(in srgb, var(--ac) 5%, transparent)' : undefined,
+            }
+            if (!onCreateAt) return <div key={d.date} className="border-l border-bd" style={style} />
+            const min = slot?.date === d.date ? slot.min : clampMin(lastMin.current ?? DEFAULT_SLOT)
+            return (
+              <div
+                key={d.date}
+                ref={(el) => {
+                  if (el) columns.current.set(d.date, el)
+                  else columns.current.delete(d.date)
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label={t('schedule.slotAria', { day: dayLabel(d.date), time: minutesToTime(min) })}
+                aria-describedby={helpId}
+                data-date={d.date}
+                className="cursor-pointer border-l border-bd outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ac)]"
+                style={style}
+                onMouseDown={() => {
+                  pointerDown.current = true
+                }}
+                onMouseMove={(e) => show({ date: d.date, min: pointerSlot(e) })}
+                onMouseLeave={() => setSlot(null)}
+                onClick={(e) => {
+                  pointerDown.current = false
+                  create(d.date, pointerSlot(e))
+                }}
+                onFocus={() => {
+                  if (pointerDown.current) return
+                  show({ date: d.date, min: clampMin(lastMin.current ?? DEFAULT_SLOT) })
+                }}
+                onBlur={() => {
+                  pointerDown.current = false
+                  setSlot((cur) => (cur?.date === d.date ? null : cur))
+                }}
+                onKeyDown={(e) => onKey(e, d.date)}
+              />
+            )
+          })}
+          {placed && slotDay && (
             <div
-              key={d.date}
-              className="border-l border-bd"
+              aria-hidden="true"
+              data-testid="slot-highlight"
+              className="pointer-events-none mx-[3px] flex items-start gap-1 overflow-hidden rounded-lg px-[7px] py-[5px] text-[11px] leading-none font-semibold text-ac tabular-nums"
               style={{
-                gridColumn: `${d.col} / span ${d.lanes}`,
-                gridRow: `1 / span ${layout.rows}`,
-                background: d.date === today ? 'color-mix(in srgb, var(--ac) 5%, transparent)' : undefined,
+                gridColumn: `${slotDay.col} / span ${slotDay.lanes}`,
+                gridRow: `${placed.row} / span ${placed.span}`,
+                border: '1.5px solid var(--ac)',
+                background: 'color-mix(in srgb, var(--ac) 12%, var(--sf))',
               }}
-            />
-          ))}
+            >
+              <IconPlus size={11} strokeWidth={2.6} />
+              {placed.label}
+            </div>
+          )}
           {layout.items.map(({ session: s, col, colSpan, row, rowSpan }) => {
             const once = s.template_id === null
             const cancelled = s.status === 'cancelled'
@@ -122,6 +232,16 @@ export function WeekGrid({ layout, today, selectedId, onPick }: WeekGridProps): 
           })}
         </div>
       </div>
+      {onCreateAt && (
+        <>
+          <p id={helpId} className="sr-only">
+            {t('schedule.slotHelp')}
+          </p>
+          <p className="sr-only" aria-live="polite">
+            {announce}
+          </p>
+        </>
+      )}
     </section>
   )
 }

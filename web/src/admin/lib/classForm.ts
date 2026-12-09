@@ -1,5 +1,6 @@
 // Values of the class form and the request bodies built from them.
 // "Cada semana" → template (TemplateCreate / TemplateUpdate); "Una sola vez" → session (SessionCreate / SessionUpdate).
+// Creating a weekly class can pick several weekdays: one request with `weekdays`, one template per day (atomic).
 // Edits send only the fields that changed against what the server has.
 import type { AdminSession, SessionCreate, SessionTemplate, SessionUpdate, TemplateCreate, TemplateUpdate } from '../api'
 import { durationBetween, endTime, weekdayOf, type IsoDate } from './dates'
@@ -8,7 +9,10 @@ export type Repeat = 'weekly' | 'once'
 
 export interface ClassValues {
   activityId: number | null
+  /** Weekday of an existing weekly class (edit). */
   weekday: number
+  /** Weekdays of a new weekly class (create: one template per day). */
+  weekdays: number[]
   date: IsoDate
   start: string
   end: string
@@ -17,6 +21,7 @@ export interface ClassValues {
 
 export interface ClassErrors {
   activity?: true
+  weekdays?: true
   date?: true
   time?: true
   capacity?: true
@@ -28,9 +33,11 @@ export function capacityOf(v: ClassValues): number | null {
   return n >= 1 && n <= 500 ? n : null
 }
 
-export function validateClass(v: ClassValues, repeat: Repeat): ClassErrors {
+/** `creating`: a new class, where "Cada semana" uses the weekday multi-select. */
+export function validateClass(v: ClassValues, repeat: Repeat, creating = false): ClassErrors {
   const e: ClassErrors = {}
   if (v.activityId === null) e.activity = true
+  if (creating && repeat === 'weekly' && v.weekdays.length === 0) e.weekdays = true
   if (repeat === 'once' && !v.date) e.date = true
   const d = durationBetween(v.start, v.end)
   if (d === null || d < 5 || d > 720) e.time = true
@@ -47,6 +54,7 @@ export function valuesFromSession(s: AdminSession): ClassValues {
   return {
     activityId: s.activity.id,
     weekday: weekdayOf(s.local_date),
+    weekdays: [weekdayOf(s.local_date)],
     date: s.local_date,
     start: s.start_local,
     end: s.end_local,
@@ -59,6 +67,7 @@ export function valuesFromTemplate(tpl: SessionTemplate, date: IsoDate): ClassVa
   return {
     activityId: tpl.activity.id,
     weekday: tpl.weekday,
+    weekdays: [tpl.weekday],
     date,
     start: tpl.start_local,
     end: endTime(tpl.start_local, tpl.duration_min),
@@ -75,7 +84,7 @@ export function buildCreate(v: ClassValues, repeat: Repeat, scheduleId: number):
     duration_min: durationBetween(v.start, v.end) ?? 0,
     capacity: capacityOf(v) ?? 0,
   }
-  if (repeat === 'weekly') return { kind: 'template', body: { ...common, weekday: v.weekday } }
+  if (repeat === 'weekly') return { kind: 'template', body: { ...common, weekdays: sortedDays(v.weekdays) } }
   return { kind: 'session', body: { ...common, date: v.date } }
 }
 
@@ -103,4 +112,14 @@ export function sessionDiff(v: ClassValues, s: AdminSession): SessionUpdate {
   if (duration !== null && duration !== s.duration_min) out.duration_min = duration
   if (cap !== null && cap !== s.capacity) out.capacity = cap
   return out
+}
+
+/** Distinct weekdays, Monday first. */
+export function sortedDays(days: readonly number[]): number[] {
+  return [...new Set(days)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b)
+}
+
+/** Adds or removes a weekday of the multi-select. */
+export function toggleDay(days: readonly number[], day: number): number[] {
+  return days.includes(day) ? days.filter((d) => d !== day) : sortedDays([...days, day])
 }

@@ -1,4 +1,4 @@
-// Actividades (AdminActivities): list with search, edit/create panel with color, defaults, preview, archive.
+// Actividades (AdminActivities): list with search; create/edit in a popup with color, defaults, preview, archive.
 import { useState, type ReactElement } from 'react'
 import { formatDuration } from '@/i18n/format'
 import { adminT as t } from '@/i18n/admin'
@@ -7,7 +7,7 @@ import { ColorSwatches, PALETTE, type PaletteKey } from '@/ui/ColorSwatches'
 import { Button, EmptyState, IconButton, IconEdit, IconLayers, IconPlus, Input, Label, SearchInput, Select, Switch, Tag, toast } from '@/ui'
 import { AdminPageHeader } from '../AdminLayout'
 import { useActivities, useDeleteActivity, useSaveActivity, type Activity } from '../api'
-import { ErrorBox, FieldError, LoadState, SidePanel, SplitLayout, gridStyle, matches, useAdmin } from '../common'
+import { ErrorBox, FieldError, FormDialog, LoadState, gridStyle, matches, useAdmin } from '../common'
 import { useConfirmFlow, type ConfirmFlow } from '../confirm'
 import { endTime } from '../lib/dates'
 import { useAdminError, type AdminErrorInfo } from '../lib/errors'
@@ -59,7 +59,6 @@ export function ActivitiesPage(): ReactElement {
         activity={current}
         confirm={confirm}
         onClose={() => setEditing(null)}
-        onCreated={(a) => setEditing({ kind: 'edit', id: a.id })}
       />
     ) : null
 
@@ -155,28 +154,24 @@ export function ActivitiesPage(): ReactElement {
           </IconButton>
         }
       />
-      <SplitLayout
-        main={
-          <section aria-label={t('activities.list')} className="overflow-hidden rounded-2xl border border-bd bg-sf">
-            {all.length > 0 && (
-              <div className="flex flex-wrap items-center gap-3 border-b border-bd px-4 py-3.5">
-                <SearchInput
-                  id="ac-search"
-                  label={t('activities.search')}
-                  placeholder={t('activities.search')}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  wrapperClassName="flex-[0_1_300px]"
-                />
-                <span className="flex-1" />
-                <span className="text-[13px] text-tx3">{t('activities.activeCount', { n: activeCount })}</span>
-              </div>
-            )}
-            {list}
-          </section>
-        }
-        side={panel}
-      />
+      <section aria-label={t('activities.list')} className="overflow-hidden rounded-2xl border border-bd bg-sf">
+        {all.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 border-b border-bd px-4 py-3.5">
+            <SearchInput
+              id="ac-search"
+              label={t('activities.search')}
+              placeholder={t('activities.search')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              wrapperClassName="flex-[0_1_300px]"
+            />
+            <span className="flex-1" />
+            <span className="text-[13px] text-tx3">{t('activities.activeCount', { n: activeCount })}</span>
+          </div>
+        )}
+        {list}
+      </section>
+      {panel}
       {confirm.dialog}
     </>
   )
@@ -200,10 +195,9 @@ interface ActivityFormProps {
   activity?: Activity
   confirm: ConfirmFlow
   onClose: () => void
-  onCreated: (a: Activity) => void
 }
 
-function ActivityForm({ slug, tz, activity, confirm, onClose, onCreated }: ActivityFormProps): ReactElement {
+function ActivityForm({ slug, tz, activity, confirm, onClose }: ActivityFormProps): ReactElement {
   const [name, setName] = useState(activity?.name ?? '')
   const [color, setColor] = useState(activity?.color.toUpperCase() ?? PALETTE[0].color)
   const [duration, setDuration] = useState(activity?.default_duration_min ?? 60)
@@ -230,9 +224,9 @@ function ActivityForm({ slug, tz, activity, confirm, onClose, onCreated }: Activ
       save.mutate(
         { body: values },
         {
-          onSuccess: (a) => {
+          onSuccess: () => {
             toast(t('activityForm.created'), { tone: 'success' })
-            onCreated(a)
+            onClose()
           },
           onError: (err) => setError(errorInfo(err)),
         },
@@ -277,8 +271,7 @@ function ActivityForm({ slug, tz, activity, confirm, onClose, onCreated }: Activ
   const previewCap = capOk ? cap : 0
 
   return (
-    <SidePanel
-      open
+    <FormDialog
       onClose={onClose}
       title={activity ? t('activityForm.editTitle') : t('activityForm.newTitle')}
       footer={
@@ -371,6 +364,6 @@ function ActivityForm({ slug, tz, activity, confirm, onClose, onCreated }: Activ
         </div>
       )}
       <ErrorBox info={error} />
-    </SidePanel>
+    </FormDialog>
   )
 }
