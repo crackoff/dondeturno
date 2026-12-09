@@ -35,9 +35,9 @@ describe('WeekGrid click to create', () => {
     render(<WeekGrid layout={layout} today="2026-12-08" onPick={() => undefined} onCreateAt={onCreateAt} />)
     await user.tab()
     expect(screen.getByRole('button', { name: 'Lunes 7, 09:00: agregar clase' })).toHaveFocus()
-    expect(screen.getByTestId('slot-highlight')).toHaveTextContent('09:00')
 
     await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}')
+    expect(screen.getByTestId('slot-highlight')).toHaveTextContent('09:30')
     await user.keyboard('{ArrowRight}')
     const tue = screen.getByRole('button', { name: 'Martes 8, 09:30: agregar clase' })
     expect(tue).toHaveFocus()

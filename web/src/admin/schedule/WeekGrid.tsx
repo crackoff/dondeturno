@@ -32,6 +32,14 @@ interface Slot {
 
 const DEFAULT_SLOT = 9 * 60
 
+function focusVisible(el: HTMLElement): boolean {
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return true
+  }
+}
+
 export function sessionCount(s: AdminSession): string {
   const n = t('schedule.count', { n: s.booked_count, cap: s.capacity })
   if (s.status === 'cancelled') return t('schedule.cancelled')
@@ -161,8 +169,10 @@ export function WeekGrid({ layout, today, selectedId, onPick, onCreateAt }: Week
                   pointerDown.current = false
                   create(d.date, pointerSlot(e))
                 }}
-                onFocus={() => {
-                  if (pointerDown.current) return
+                onFocus={(e) => {
+                  // Keyboard focus shows the slot; a mouse click (or focus coming back after a popup the
+                  // mouse opened) does not, the pointer hover already does.
+                  if (pointerDown.current || !focusVisible(e.currentTarget)) return
                   show({ date: d.date, min: clampMin(lastMin.current ?? DEFAULT_SLOT) })
                 }}
                 onBlur={() => {
