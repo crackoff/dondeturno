@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	mathrand "math/rand/v2"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -154,9 +155,48 @@ func MigrationsDone(ctx context.Context, d *sql.DB) (bool, error) {
 	return !has, err
 }
 
-// InTx runs fn in a transaction with sqlc queries bound to it; commits when fn returns nil.
-func InTx(ctx context.Context, d *sql.DB, fn func(tx *sql.Tx, q *store.Queries) error) (err error) {
-	tx, err := d.BeginTx(ctx, nil)
+// txAttempts bounds how many times InTx runs a transaction that MariaDB keeps choosing as a deadlock victim.
+const txAttempts = 4
+
+// InTx runs fn in a READ COMMITTED transaction with sqlc queries bound to it; commits when fn returns nil.
+//
+// Writes serialize on explicit row locks (user, membership, session, template, schedule), so REPEATABLE READ
+// gap locks buy nothing and make unrelated transactions deadlock: a range UPDATE (e.g. revoking a user's
+// unused invites) gap-locks an index that a concurrent INSERT for another user needs. A transaction that is
+// still chosen as a deadlock victim (1213) is rolled back and run again, so fn must only touch the database
+// and assign its own variables (it may run more than once).
+func InTx(ctx context.Context, d *sql.DB, fn func(tx *sql.Tx, q *store.Queries) error) error {
+	return RetryDeadlock(ctx, func() error { return inTx(ctx, d, fn) })
+}
+
+// RetryDeadlock runs fn (a whole transaction or a single autocommit statement) again while MariaDB picks it
+// as a deadlock victim, up to txAttempts times, with a short jittered pause so the same transactions do not
+// collide again in lockstep.
+func RetryDeadlock(ctx context.Context, fn func() error) error {
+	var err error
+	for attempt := 1; ; attempt++ {
+		err = fn()
+		if !IsDeadlock(err) || attempt == txAttempts || ctx.Err() != nil {
+			return err
+		}
+		t := time.NewTimer(time.Duration(attempt*10+mathrand.IntN(20)) * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return err
+		case <-t.C:
+		}
+	}
+}
+
+// IsDeadlock reports a MariaDB deadlock (1213): the transaction was rolled back and may be retried.
+func IsDeadlock(err error) bool {
+	var me *mysql.MySQLError
+	return errors.As(err, &me) && me.Number == 1213
+}
+
+func inTx(ctx context.Context, d *sql.DB, fn func(tx *sql.Tx, q *store.Queries) error) (err error) {
+	tx, err := d.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return err
 	}

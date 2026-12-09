@@ -9,8 +9,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/go-sql-driver/mysql"
-
 	"dondeturno/internal/apperr"
 	"dondeturno/internal/database"
 	"dondeturno/internal/store"
@@ -221,41 +219,8 @@ var (
 	errAlreadyBooked   = apperr.Conflict("already_booked", "already booked")
 )
 
-// InTx runs fn in a READ COMMITTED transaction. Booking and timetable changes serialize on row locks (user,
-// session, template, schedule), so they need no REPEATABLE READ gap locks, which would make unrelated
-// bookings deadlock on their inserts into the same index gap. A transaction chosen as a deadlock victim is
-// retried (fn must only touch the database and its own variables).
+// InTx runs fn in a transaction (database.InTx: READ COMMITTED, deadlock victims retried). Booking and
+// timetable changes serialize on row locks (user, session, template, schedule); fn may run more than once.
 func InTx(ctx context.Context, db *sql.DB, fn func(q *store.Queries) error) error {
-	var err error
-	for attempt := 0; attempt < 3; attempt++ {
-		if err = inTx(ctx, db, fn); !isDeadlock(err) {
-			return err
-		}
-	}
-	return err
-}
-
-func isDeadlock(err error) bool {
-	var me *mysql.MySQLError
-	return errors.As(err, &me) && me.Number == 1213
-}
-
-func inTx(ctx context.Context, db *sql.DB, fn func(q *store.Queries) error) (err error) {
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if p := recover(); p != nil {
-			_ = tx.Rollback()
-			panic(p)
-		}
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
-	if err = fn(store.New(tx)); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return database.InTx(ctx, db, func(_ *sql.Tx, q *store.Queries) error { return fn(q) })
 }

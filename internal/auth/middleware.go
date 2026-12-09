@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"dondeturno/internal/apperr"
+	"dondeturno/internal/database"
 	"dondeturno/internal/store"
 )
 
@@ -157,7 +158,11 @@ func (s *Service) loadGymAccess(r *http.Request, userID uint64, slug string, sta
 	}
 	if !found.FirstLoginAt.Valid {
 		now := s.now()
-		if err := q.MarkMembershipFirstLogin(ctx, store.MarkMembershipFirstLoginParams{FirstLoginAt: sql.NullTime{Time: now, Valid: true}, ID: found.ID}); err != nil {
+		// An autocommit write on every request until it sticks; a deadlock with a concurrent request (double
+		// tap) must not fail the request itself.
+		if err := database.RetryDeadlock(ctx, func() error {
+			return q.MarkMembershipFirstLogin(ctx, store.MarkMembershipFirstLoginParams{FirstLoginAt: sql.NullTime{Time: now, Valid: true}, ID: found.ID})
+		}); err != nil {
 			return nil, err
 		}
 		found.FirstLoginAt = sql.NullTime{Time: now, Valid: true}
