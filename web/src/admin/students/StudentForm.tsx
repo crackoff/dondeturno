@@ -3,7 +3,7 @@ import { useState, type ReactElement } from 'react'
 import { adminT as t } from '@/i18n/admin'
 import { formatPhone, isCountryCode, type CountryCode } from '@/lib/phone'
 import { Alert, Button, CheckboxRow, Dialog, FieldHint, Input, Label, PhoneInput, Switch, toast } from '@/ui'
-import { useCreateStudent, useHoldStudent, useResendLink, useSaveStudent, type Schedule, type Student } from '../api'
+import { useCreateStudent, useHoldStudent, useResendLink, useSaveStudent, type Student } from '../api'
 import { ErrorBox, FieldError, SidePanel } from '../common'
 import { useAdminError, useAdminErrorText, type AdminErrorInfo } from '../lib/errors'
 import { accessLine, shortDate } from './StudentsTable'
@@ -27,22 +27,19 @@ export interface StudentFormProps {
   gymName: string
   gymCountry: string
   canHold: boolean
-  schedules: Schedule[]
   student?: Student
   onClose: () => void
   onHold: (s: Student) => void
   onUnhold: (s: Student) => void
 }
 
-export function StudentForm({ slug, tz, gymName, gymCountry, canHold, schedules, student, onClose, onHold, onUnhold }: StudentFormProps): ReactElement {
+export function StudentForm({ slug, tz, gymName, gymCountry, canHold, student, onClose, onHold, onUnhold }: StudentFormProps): ReactElement {
   const defaultCountry: CountryCode = isCountryCode(gymCountry) ? gymCountry : 'UY'
   const initialPhone = student ? splitPhone(student.phone, defaultCountry) : { country: defaultCountry, number: '' }
-  const initialSchedules = student ? student.schedules.map((s) => s.id) : schedules.length === 1 ? [schedules[0]?.id ?? 0] : []
 
   const [name, setName] = useState(student?.full_name ?? '')
   const [country, setCountry] = useState<CountryCode>(initialPhone.country)
   const [phone, setPhone] = useState(initialPhone.number)
-  const [picked, setPicked] = useState<number[]>(initialSchedules)
   const [touched, setTouched] = useState(false)
   const [error, setError] = useState<AdminErrorInfo | null>(null)
   const create = useCreateStudent(slug)
@@ -55,15 +52,13 @@ export function StudentForm({ slug, tz, gymName, gymCountry, canHold, schedules,
   const phoneErr = touched && !phone.trim()
   const phoneChanged = !student || phone.trim() !== initialPhone.number || country !== initialPhone.country
 
-  const toggle = (id: number, on: boolean): void => setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)))
-
   const submit = (): void => {
     setTouched(true)
     setError(null)
     if (!name.trim() || !phone.trim()) return
     if (!student) {
       create.mutate(
-        { full_name: name.trim(), phone: { country, phone: phone.trim() }, schedule_ids: picked },
+        { full_name: name.trim(), phone: { country, phone: phone.trim() } },
         {
           onSuccess: (s) => {
             toast(t('studentForm.created', { name: s.full_name }), { tone: 'success' })
@@ -78,12 +73,9 @@ export function StudentForm({ slug, tz, gymName, gymCountry, canHold, schedules,
       ...(name.trim() !== student.full_name ? { full_name: name.trim() } : {}),
       ...(phoneChanged ? { phone: { country, phone: phone.trim() } } : {}),
     }
-    const before = [...initialSchedules].sort((a, b) => a - b).join(',')
-    const after = [...picked].sort((a, b) => a - b).join(',')
-    const scheduleIds = before !== after ? picked : undefined
-    if (Object.keys(body).length === 0 && !scheduleIds) return onClose()
+    if (Object.keys(body).length === 0) return onClose()
     saveStudent.mutate(
-      { id: student.id, body, scheduleIds },
+      { id: student.id, body },
       {
         onSuccess: () => {
           toast(t('saved'), { tone: 'success' })
@@ -144,27 +136,6 @@ export function StudentForm({ slug, tz, gymName, gymCountry, canHold, schedules,
         <FieldError id="ns-phone-err">{phoneErr && t('studentForm.err.phone')}</FieldError>
         {student && phoneChanged && !phoneErr && <FieldHint>{t('studentForm.phoneChangeHint')}</FieldHint>}
       </div>
-      <fieldset className="m-0 border-0 p-0">
-        <legend className="lbl" style={{ padding: 0 }}>
-          {t('studentForm.schedules')}
-        </legend>
-        {schedules.length === 0 ? (
-          <p className="m-0 text-[13px] text-tx3">{t('studentForm.noSchedules')}</p>
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-bd">
-            {schedules.map((s, i) => (
-              <CheckboxRow
-                key={s.id}
-                checked={picked.includes(s.id)}
-                onChange={(e) => toggle(s.id, e.target.checked)}
-                className={i > 0 ? 'border-t border-bd' : undefined}
-              >
-                {s.name}
-              </CheckboxRow>
-            ))}
-          </div>
-        )}
-      </fieldset>
 
       {!student && (
         <div>

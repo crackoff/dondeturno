@@ -78,7 +78,6 @@ export const studentEs = {
   'error.booking_overlap': 'Ya tenés otra clase a esa hora.',
   'error.booking_overlap_with': ({ name }: { name: string }) => `Ya tenés ${name} a esa hora.`,
   'error.membership_on_hold': 'Tu cuenta está en pausa: no podés anotarte.',
-  'error.no_schedule_access': 'No tenés acceso a este horario.',
   'error.booking_not_found': 'Este turno ya no está reservado.',
   'error.session_started': 'La clase ya empezó: no se puede cancelar.',
   'error.date_range_invalid': 'Las fechas no son válidas.',

@@ -157,7 +157,7 @@ func TestTemplateLifecycle(t *testing.T) {
 	t.Parallel()
 	env := apitest.New(t, sharedDB)
 	g := schedtest.NewGym(t, env, "")
-	sch := g.Schedule("Adultos", true)
+	sch := g.Schedule("Adultos")
 	act := g.Activity("Kayak Surf", 120, 10)
 	d := g.Today().AddDate(0, 0, 2)
 	wd := schedule.ISOWeekday(d)
@@ -179,8 +179,8 @@ func TestTemplateLifecycle(t *testing.T) {
 		t.Fatalf("expanded %d sessions, want 8", n)
 	}
 
-	a := g.NewStudent("Ana", sch.Id)
-	b := g.NewStudent("Bruno", sch.Id)
+	a := g.NewStudent("Ana")
+	b := g.NewStudent("Bruno")
 	g.Book(a.Tok, occ1.Id).Expect(t, 201)
 	g.Book(b.Tok, occ1.Id).Expect(t, 201)
 
@@ -283,14 +283,14 @@ func TestSessionsCancelDeleteRoster(t *testing.T) {
 	t.Parallel()
 	env := apitest.New(t, sharedDB)
 	g := schedtest.NewGym(t, env, "")
-	sch := g.Schedule("Adultos", true)
+	sch := g.Schedule("Adultos")
 	act := g.Activity("SUP", 60, 8)
 	s := g.OneTime(sch.Id, act.Id, 3, "10:00", 60, 4)
 	if s.TemplateId != nil || s.Template != nil || s.StartLocal != "10:00" || s.Capacity != 4 {
 		t.Fatalf("one-time %+v", s)
 	}
-	a := g.NewStudent("Ana", sch.Id)
-	b := g.NewStudent("Bruno", sch.Id)
+	a := g.NewStudent("Ana")
+	b := g.NewStudent("Bruno")
 	g.Book(a.Tok, s.Id).Expect(t, 201)
 	g.Book(b.Tok, s.Id).Expect(t, 201)
 
@@ -369,7 +369,7 @@ func TestActivities(t *testing.T) {
 	t.Parallel()
 	env := apitest.New(t, sharedDB)
 	g := schedtest.NewGym(t, env, "")
-	sch := g.Schedule("Adultos · Verano", true)
+	sch := g.Schedule("Adultos · Verano")
 	laser := g.Activity("Láser", 120, 6)
 	unused := g.Activity("Pampero", 90, 6)
 
@@ -404,7 +404,7 @@ func TestActivities(t *testing.T) {
 
 	// Delete with a booked future class: confirmation, then archived (its booked class stays as cancelled).
 	occ := findTemplateSession(t, week(t, g, sch.Id, g.Today().AddDate(0, 0, 7)), tpl.Id)
-	st := g.NewStudent("Ana", sch.Id)
+	st := g.NewStudent("Ana")
 	g.Book(st.Tok, occ.Id).Expect(t, 201)
 	g.Env.Do("DELETE", g.A("/activities/%d", laser.Id), nil, g.AdminTok).ExpectError(t, 409, "confirmation_required")
 	g.Env.Do("DELETE", g.A("/activities/%d?confirm=true", laser.Id), nil, g.AdminTok).Expect(t, 204)
@@ -435,8 +435,8 @@ func TestSchedules(t *testing.T) {
 	g.Env.Do("POST", g.A("/schedules"), map[string]any{"name": "X", "valid_from": schedtest.Date(today), "valid_to": schedtest.Date(today.AddDate(0, 0, -1))}, g.AdminTok).
 		ExpectError(t, 400, "date_range_invalid")
 
-	sch := g.Schedule("Adultos", false)
-	if sch.Status != "draft" || sch.PublishedAt != nil {
+	sch := g.Schedule("Adultos")
+	if sch.ClassCount != 0 {
 		t.Fatalf("new schedule %+v", sch)
 	}
 	act := g.Activity("SUP", 60, 8)
@@ -445,13 +445,12 @@ func TestSchedules(t *testing.T) {
 	g.Env.Do("POST", g.A("/templates"), map[string]any{"schedule_id": sch.Id, "activity_id": act.Id, "weekday": schedule.ISOWeekday(d), "start_local": "09:00", "duration_min": 60, "capacity": 8}, g.AdminTok).
 		Expect(t, 201).JSON(t, &tpl)
 	g.OneTime(sch.Id, act.Id, 2, "20:00", 60, 8)
-	st := g.NewStudent("Ana", sch.Id)
+	st := g.NewStudent("Ana")
 
-	var pub, pub2 api.Schedule
-	g.Env.Do("POST", g.A("/schedules/%d/publish", sch.Id), nil, g.AdminTok).Expect(t, 200).JSON(t, &pub)
-	g.Env.Do("POST", g.A("/schedules/%d/publish", sch.Id), nil, g.AdminTok).Expect(t, 200).JSON(t, &pub2)
-	if pub.Status != "published" || pub.PublishedAt == nil || !pub2.PublishedAt.Equal(*pub.PublishedAt) || pub.ClassCount != 2 || pub.StudentCount != 1 {
-		t.Fatalf("publish %+v / %+v", pub, pub2)
+	var sl api.ScheduleList
+	g.Env.Do("GET", g.A("/schedules"), nil, g.AdminTok).Expect(t, 200).JSON(t, &sl)
+	if len(sl.Schedules) != 1 || sl.Schedules[0].ClassCount != 2 {
+		t.Fatalf("schedules %+v", sl)
 	}
 
 	w := week(t, g, sch.Id, d)
@@ -501,7 +500,7 @@ func TestExpandDueJob(t *testing.T) {
 	ctx := context.Background()
 	env := apitest.New(t, sharedDB)
 	g := schedtest.NewGym(t, env, "")
-	sch := g.Schedule("Adultos", false)
+	sch := g.Schedule("Adultos")
 	act := g.Activity("SUP", 60, 8)
 	var tpl api.SessionTemplate
 	g.Env.Do("POST", g.A("/templates"), map[string]any{"schedule_id": sch.Id, "activity_id": act.Id, "weekday": 1, "start_local": "09:00", "duration_min": 60, "capacity": 8}, g.AdminTok).
@@ -539,7 +538,7 @@ func TestCrossTenantAdmin(t *testing.T) {
 	env := apitest.New(t, sharedDB)
 	a := schedtest.NewGym(t, env, "")
 	b := schedtest.NewGym(t, env, "")
-	aSch, bSch := a.Schedule("A", true), b.Schedule("B", true)
+	aSch, bSch := a.Schedule("A"), b.Schedule("B")
 	aAct, bAct := a.Activity("A act", 60, 5), b.Activity("B act", 60, 5)
 	var aTpl, bTpl api.SessionTemplate
 	tplBody := func(s, ac int64) map[string]any {
@@ -562,7 +561,6 @@ func TestCrossTenantAdmin(t *testing.T) {
 		{"DELETE", a.A("/activities/%d?confirm=true", bAct.Id), nil, "activity_not_found"},
 		{"PATCH", a.A("/schedules/%d", bSch.Id), map[string]any{"name": "x"}, "schedule_not_found"},
 		{"DELETE", a.A("/schedules/%d?confirm=true", bSch.Id), nil, "schedule_not_found"},
-		{"POST", a.A("/schedules/%d/publish", bSch.Id), nil, "schedule_not_found"},
 		{"GET", a.A("/schedules/%d/week", bSch.Id), nil, "schedule_not_found"},
 		{"POST", a.A("/templates"), tplBody(bSch.Id, aAct.Id), "schedule_not_found"},
 		{"POST", a.A("/templates"), tplBody(aSch.Id, bAct.Id), "activity_not_found"},
@@ -587,7 +585,7 @@ func TestCrossTenantAdmin(t *testing.T) {
 	for _, p := range []struct{ method, path string }{
 		{"GET", "/activities"}, {"POST", "/activities"}, {"PATCH", fmt.Sprintf("/activities/%d", bAct.Id)}, {"DELETE", fmt.Sprintf("/activities/%d", bAct.Id)},
 		{"GET", "/schedules"}, {"POST", "/schedules"}, {"PATCH", fmt.Sprintf("/schedules/%d", bSch.Id)}, {"DELETE", fmt.Sprintf("/schedules/%d", bSch.Id)},
-		{"POST", fmt.Sprintf("/schedules/%d/publish", bSch.Id)}, {"GET", fmt.Sprintf("/schedules/%d/week", bSch.Id)},
+		{"GET", fmt.Sprintf("/schedules/%d/week", bSch.Id)},
 		{"POST", "/templates"}, {"PATCH", fmt.Sprintf("/templates/%d", bTpl.Id)}, {"DELETE", fmt.Sprintf("/templates/%d", bTpl.Id)},
 		{"POST", "/sessions"}, {"PATCH", fmt.Sprintf("/sessions/%d", bSess.Id)}, {"DELETE", fmt.Sprintf("/sessions/%d", bSess.Id)},
 		{"POST", fmt.Sprintf("/sessions/%d/cancel", bSess.Id)}, {"GET", fmt.Sprintf("/sessions/%d/roster", bSess.Id)},
@@ -621,6 +619,6 @@ func TestCrossTenantAdmin(t *testing.T) {
 	ttok := env.Login(tu.ID)
 	a.Env.Do("POST", a.A("/sessions/%d/cancel", aSess.Id), nil, ttok).Expect(t, 200)
 	// Students do not.
-	st := a.NewStudent("Ana", aSch.Id)
+	st := a.NewStudent("Ana")
 	a.Env.Do("GET", a.A("/schedules"), nil, st.Tok).ExpectError(t, 404, "gym_not_found")
 }

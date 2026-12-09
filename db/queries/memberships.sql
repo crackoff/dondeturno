@@ -37,6 +37,3 @@ UPDATE memberships SET first_login_at = ? WHERE user_id = ? AND first_login_at I
 
 -- name: MarkMembershipFirstLogin :exec
 UPDATE memberships SET first_login_at = ? WHERE id = ? AND first_login_at IS NULL;
-
--- name: AddScheduleAccess :exec
-INSERT IGNORE INTO schedule_access (gym_id, schedule_id, membership_id) VALUES (?, ?, ?);

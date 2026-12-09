@@ -1,5 +1,5 @@
 // Horarios (AdminSchedule / AdminMobileSchedule): schedule tabs or picker, week navigation, grid (desktop)
-// or day list (phones), class form, roster, cancel and delete flows, publish.
+// or day list (phones), class form, roster, cancel and delete flows.
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useMemo, useState, type ReactElement } from 'react'
 import { adminT as t } from '@/i18n/admin'
@@ -20,14 +20,12 @@ import {
   MenuLabel,
   MenuRadioItem,
   MenuSeparator,
-  toast,
 } from '@/ui'
 import { AdminPageHeader } from '../AdminLayout'
-import { useActivities, usePublishSchedule, useScheduleWeek, useSchedules, type AdminSession, type Schedule } from '../api'
+import { useActivities, useScheduleWeek, useSchedules, type AdminSession, type Schedule } from '../api'
 import { LoadState, SplitLayout, useAdmin } from '../common'
 import { useConfirmFlow } from '../confirm'
 import { addDays, dateLong, isIsoDate, mondayOf, todayIn, weekLabel, type IsoDate } from '../lib/dates'
-import { useAdminErrorText } from '../lib/errors'
 import { useIsDesktop } from '../lib/useMediaQuery'
 import { layoutWeek } from '../lib/weekGrid'
 import { ClassForm, type ClassFormMode } from './ClassForm'
@@ -62,8 +60,6 @@ export function SchedulePage(): ReactElement {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [day, setDay] = useState<IsoDate | null>(null)
   const confirm = useConfirmFlow()
-  const publish = usePublishSchedule(slug)
-  const errorText = useAdminErrorText()
 
   const selectedDay = day && day >= monday && day <= addDays(monday, 6) ? day : today >= monday && today <= addDays(monday, 6) ? today : monday
   // The open form follows the fresh data after a save (booked count, edited fields).
@@ -76,17 +72,6 @@ export function SchedulePage(): ReactElement {
       params: { slug },
       search: { horario: patch.horario ?? current?.id, semana: 'semana' in patch ? patch.semana : search.semana },
       replace: true,
-    })
-  }
-
-  const doPublish = (s: Schedule): void => {
-    confirm.ask({
-      title: t('schedule.publishTitle'),
-      message: t('schedule.publishText', { name: s.name }),
-      confirmLabel: t('schedule.publish'),
-      tone: 'primary',
-      action: () => publish.mutateAsync(s.id),
-      onDone: () => toast(t('schedule.publishedToast'), { tone: 'success' }),
     })
   }
 
@@ -178,7 +163,6 @@ export function SchedulePage(): ReactElement {
   }
 
   const range = `${dateLong(current.valid_from)} – ${dateLong(current.valid_to)}`
-  const published = current.status === 'published'
 
   const formPanel =
     form && (form.kind === 'create' || editing) ? (
@@ -211,12 +195,7 @@ export function SchedulePage(): ReactElement {
     </div>
   )
 
-  const status = (
-    <span className="flex items-center gap-2 text-[13px] text-tx2">
-      <span className="size-2 shrink-0 rounded-full" style={{ background: published ? '#46A758' : 'var(--wsw)' }} />
-      {published ? t('schedule.published', { range }) : t('schedule.draft', { range })}
-    </span>
-  )
+  const status = <span className="text-[13px] text-tx2">{range}</span>
 
   const weekBody = week.isError ? (
     <LoadState error={week.error} onRetry={() => void week.refetch()} className="rounded-2xl border border-bd bg-sf" />
@@ -238,7 +217,7 @@ export function SchedulePage(): ReactElement {
           <IconCalendar size={18} className="text-ac" />
           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{current.name}</span>
           <span className="text-[13px] whitespace-nowrap text-tx3">
-            {published ? t('schedule.classes', { n: current.class_count }) : t('schedule.draftTag')}
+            {t('schedule.classes', { n: current.class_count })}
           </span>
           <IconChevronDown size={18} className="text-tx3" />
         </button>
@@ -255,7 +234,7 @@ export function SchedulePage(): ReactElement {
               key={s.id}
               checked={s.id === current.id}
               title={s.name}
-              subtitle={`${t('schedule.classes', { n: s.class_count })}${s.status === 'draft' ? ` · ${t('schedule.draftTag')}` : ''}`}
+              subtitle={t('schedule.classes', { n: s.class_count })}
               onClick={() => {
                 setPickerOpen(false)
                 setDay(null)
@@ -264,16 +243,6 @@ export function SchedulePage(): ReactElement {
             />
           ))}
           <MenuSeparator />
-          {!published && (
-            <MenuItem
-              onClick={() => {
-                setPickerOpen(false)
-                doPublish(current)
-              }}
-            >
-              {t('schedule.publish')}
-            </MenuItem>
-          )}
           <MenuItem
             icon={<IconEdit size={20} />}
             onClick={() => {
@@ -294,7 +263,6 @@ export function SchedulePage(): ReactElement {
           </MenuItem>
         </Menu>
         {weekNav}
-        {!published && <p className="m-0 -mt-2 text-[13px] text-wtx">{t('schedule.draftHint')}</p>}
         {weekBody ?? (
           <MobileWeek
             slug={slug}
@@ -343,11 +311,6 @@ export function SchedulePage(): ReactElement {
         {weekNav}
         <span className="flex-1" />
         {status}
-        {!published && (
-          <Button variant="secondary" loading={publish.isPending} onClick={() => doPublish(current)}>
-            {t('schedule.publish')}
-          </Button>
-        )}
         <IconButton label={t('schedule.editSchedule')} variant="outline" onClick={() => setScheduleDialog({ kind: 'edit', schedule: current })}>
           <IconEdit size={18} />
         </IconButton>
@@ -355,7 +318,6 @@ export function SchedulePage(): ReactElement {
           {t('schedule.addClass')}
         </Button>
       </div>
-      {publish.isError && <p className="m-0 text-sm text-dng">{errorText(publish.error)}</p>}
 
       <SplitLayout
         main={

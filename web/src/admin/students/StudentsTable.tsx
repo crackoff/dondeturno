@@ -5,7 +5,7 @@ import { formatDate } from '@/i18n/format'
 import { adminT as t } from '@/i18n/admin'
 import { cx } from '@/lib/cx'
 import { formatPhone } from '@/lib/phone'
-import { Avatar, StatusPill, Switch, Tag } from '@/ui'
+import { Avatar, StatusPill, Switch } from '@/ui'
 import type { Student } from '../api'
 import { gridStyle } from '../common'
 
@@ -23,7 +23,7 @@ export function accessLine(s: Student, tz: string): { text: string; warn: boolea
 }
 
 export function studentColumns(canHold: boolean): string {
-  return `minmax(230px, 2.4fr) 1.4fr 1.3fr 0.8fr 1.2fr${canHold ? ' 64px' : ''}`
+  return `minmax(230px, 2.4fr) 1.4fr 0.8fr 1.2fr${canHold ? ' 64px' : ''}`
 }
 
 export interface StudentsTableProps {
@@ -36,26 +36,12 @@ export interface StudentsTableProps {
   onToggleHold: (s: Student) => void
 }
 
-function ScheduleTags({ s }: { s: Student }): ReactElement {
-  if (s.schedules.length === 0) return <span className="text-xs text-tx3">{t('students.noSchedules')}</span>
-  return (
-    <span className="flex min-w-0 flex-wrap gap-1">
-      {s.schedules.map((x) => (
-        <Tag key={x.id} className="max-w-full truncate">
-          {x.name}
-        </Tag>
-      ))}
-    </span>
-  )
-}
-
 export function StudentsTable({ students, tz, canHold, desktop, selectedId, onEdit, onToggleHold }: StudentsTableProps): ReactElement {
   if (!desktop) {
     return (
       <ul className="m-0 list-none p-0">
         {students.map((s, i) => {
           const hold = s.status === 'hold'
-          const schedules = s.schedules.map((x) => x.name).join(', ') || t('students.noSchedules')
           return (
             <li key={s.id} className={cx('flex items-center gap-3 py-2.5 pr-2 pl-3.5', i > 0 && 'border-t border-bd')}>
               <button
@@ -70,7 +56,7 @@ export function StudentsTable({ students, tz, canHold, desktop, selectedId, onEd
                   <span className={cx('mt-0.5 block truncate text-[13px]', hold ? 'text-wtx' : 'text-tx3')}>
                     {hold
                       ? t('students.holdSinceLong', { date: s.hold_since ? shortDate(s.hold_since, tz) : '' })
-                      : `${schedules} · ${t('students.upcoming', { n: s.upcoming_bookings })}`}
+                      : t('students.upcoming', { n: s.upcoming_bookings })}
                   </span>
                 </span>
               </button>
@@ -96,7 +82,6 @@ export function StudentsTable({ students, tz, canHold, desktop, selectedId, onEd
         <div className="grid h-10 items-center gap-3 pr-2 pl-4 text-xs font-semibold text-tx3" style={gridStyle(cols)}>
           <span>{t('students.col.student')}</span>
           <span>{t('students.col.phone')}</span>
-          <span>{t('students.col.schedules')}</span>
           <span>{t('students.col.upcoming')}</span>
           <span>{t('students.col.status')}</span>
           {canHold && <span className="text-center">{t('students.col.hold')}</span>}
@@ -123,7 +108,6 @@ export function StudentsTable({ students, tz, canHold, desktop, selectedId, onEd
                 </span>
               </button>
               <span className="whitespace-nowrap text-tx2 tabular-nums">{formatPhone(s.phone)}</span>
-              <ScheduleTags s={s} />
               <span className="text-tx2 tabular-nums">{hold ? t('dash') : s.upcoming_bookings}</span>
               <span>
                 {hold ? (

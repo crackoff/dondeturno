@@ -18,9 +18,6 @@ INSERT INTO schedules (gym_id, name, valid_from, valid_to) VALUES (?, ?, ?, ?);
 -- name: UpdateSchedule :exec
 UPDATE schedules SET name = ?, valid_from = ?, valid_to = ? WHERE gym_id = ? AND id = ?;
 
--- name: PublishSchedule :exec
-UPDATE schedules SET status = 'published', published_at = COALESCE(published_at, ?) WHERE gym_id = ? AND id = ?;
-
 -- name: DeleteSchedule :exec
 DELETE FROM schedules WHERE gym_id = ? AND id = ?;
 
@@ -31,13 +28,6 @@ SELECT schedule_id, COUNT(*) AS n FROM session_templates WHERE gym_id = ? GROUP 
 SELECT schedule_id, COUNT(*) AS n FROM sessions
 WHERE gym_id = ? AND template_id IS NULL AND status = 'scheduled' AND starts_at > ?
 GROUP BY schedule_id;
-
--- name: CountStudentsBySchedule :many
-SELECT sa.schedule_id, COUNT(*) AS n
-FROM schedule_access sa
-JOIN memberships m ON m.gym_id = sa.gym_id AND m.id = sa.membership_id
-WHERE sa.gym_id = ? AND m.role = 'student'
-GROUP BY sa.schedule_id;
 
 -- name: DeleteScheduleBookings :exec
 DELETE FROM bookings

@@ -208,33 +208,6 @@ func (q *Queries) GetCalendarSession(ctx context.Context, arg GetCalendarSession
 	return i, err
 }
 
-const getCalendarSessionAccess = `-- name: GetCalendarSessionAccess :one
-SELECT sc.status AS schedule_status,
-       CAST((SELECT COUNT(*) FROM schedule_access sa WHERE sa.schedule_id = s.schedule_id AND sa.membership_id = ?) AS SIGNED) AS has_access
-FROM sessions s
-JOIN schedules sc ON sc.gym_id = s.gym_id AND sc.id = s.schedule_id
-WHERE s.gym_id = ? AND s.id = ?
-`
-
-type GetCalendarSessionAccessParams struct {
-	MembershipID uint64
-	GymID        uint64
-	ID           uint64
-}
-
-type GetCalendarSessionAccessRow struct {
-	ScheduleStatus SchedulesStatus
-	HasAccess      int64
-}
-
-// Whether the student may see the session in the calendar (published schedule + access).
-func (q *Queries) GetCalendarSessionAccess(ctx context.Context, arg GetCalendarSessionAccessParams) (GetCalendarSessionAccessRow, error) {
-	row := q.db.QueryRowContext(ctx, getCalendarSessionAccess, arg.MembershipID, arg.GymID, arg.ID)
-	var i GetCalendarSessionAccessRow
-	err := row.Scan(&i.ScheduleStatus, &i.HasAccess)
-	return i, err
-}
-
 const getGymStatusShared = `-- name: GetGymStatusShared :one
 SELECT status FROM gyms WHERE id = ? LOCK IN SHARE MODE
 `
@@ -263,23 +236,6 @@ func (q *Queries) GetMembershipStatusShared(ctx context.Context, arg GetMembersh
 	var status MembershipsStatus
 	err := row.Scan(&status)
 	return status, err
-}
-
-const hasScheduleAccess = `-- name: HasScheduleAccess :one
-SELECT COUNT(*) FROM schedule_access WHERE gym_id = ? AND schedule_id = ? AND membership_id = ?
-`
-
-type HasScheduleAccessParams struct {
-	GymID        uint64
-	ScheduleID   uint64
-	MembershipID uint64
-}
-
-func (q *Queries) HasScheduleAccess(ctx context.Context, arg HasScheduleAccessParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, hasScheduleAccess, arg.GymID, arg.ScheduleID, arg.MembershipID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
 }
 
 const insertBooking = `-- name: InsertBooking :execlastid
@@ -365,9 +321,8 @@ SELECT s.id, s.schedule_id, sc.name AS schedule_name, s.starts_at, s.ends_at, s.
        CAST((SELECT COUNT(*) FROM bookings b2 WHERE b2.session_id = s.id AND b2.status = 'booked' AND b2.membership_id = ?) AS SIGNED) AS mine
 FROM sessions s
 JOIN schedules sc ON sc.gym_id = s.gym_id AND sc.id = s.schedule_id
-JOIN schedule_access sa ON sa.schedule_id = s.schedule_id AND sa.membership_id = ?
 JOIN activities a ON a.gym_id = s.gym_id AND a.id = s.activity_id
-WHERE s.gym_id = ? AND sc.status = 'published' AND s.status = 'scheduled'
+WHERE s.gym_id = ? AND s.status = 'scheduled'
   AND s.starts_at >= ? AND s.starts_at < ?
 ORDER BY s.starts_at, s.id
 `
@@ -393,10 +348,9 @@ type ListCalendarSessionsRow struct {
 	Mine          int64
 }
 
-// Published, scheduled sessions the student has access to, starting in [from, to).
+// Scheduled sessions of all the gym's schedules, starting in [from, to).
 func (q *Queries) ListCalendarSessions(ctx context.Context, arg ListCalendarSessionsParams) ([]ListCalendarSessionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listCalendarSessions,
-		arg.MembershipID,
 		arg.MembershipID,
 		arg.GymID,
 		arg.FromAt,
@@ -612,39 +566,6 @@ func (q *Queries) ListRoster(ctx context.Context, arg ListRosterParams) ([]ListR
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionAccessMemberships = `-- name: ListSessionAccessMemberships :many
-SELECT membership_id FROM schedule_access WHERE gym_id = ? AND schedule_id = ? ORDER BY membership_id
-`
-
-type ListSessionAccessMembershipsParams struct {
-	GymID      uint64
-	ScheduleID uint64
-}
-
-// Seed and tests: memberships with access to a schedule.
-func (q *Queries) ListSessionAccessMemberships(ctx context.Context, arg ListSessionAccessMembershipsParams) ([]uint64, error) {
-	rows, err := q.db.QueryContext(ctx, listSessionAccessMemberships, arg.GymID, arg.ScheduleID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uint64{}
-	for rows.Next() {
-		var membership_id uint64
-		if err := rows.Scan(&membership_id); err != nil {
-			return nil, err
-		}
-		items = append(items, membership_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

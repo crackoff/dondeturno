@@ -91,7 +91,7 @@ Tenant isolation:
 | Platform owner | `users.is_platform_owner` | Create gyms, set the first admin by phone, suspend/resume gyms. UI in English |
 | Gym admin | `memberships.role = 'admin'` | Everything in the gym: activity types, schedules, sessions, students, hold/unhold, staff (admins and teachers), resend links, rosters |
 | Teacher | `memberships.role = 'teacher'` | Same admin panel as an admin, except: cannot hold/unhold students and cannot manage staff (otherwise a teacher could make themselves admin) |
-| Student | `memberships.role = 'student'` | See calendars of schedules they have access to, book and cancel, change own photo, choose language |
+| Student | `memberships.role = 'student'` | See the calendars of all the gym's schedules, book and cancel, change own photo, choose language |
 
 - A person can be staff (admin or teacher) in one gym and student in another (or both in the same gym): one membership row per role.
 - For teachers the hold controls are hidden in the UI and the hold endpoints return `403`.
@@ -167,8 +167,6 @@ erDiagram
   activities ||--o{ sessions : uses
   sessions ||--o{ bookings : has
   memberships ||--o{ bookings : makes
-  memberships ||--o{ schedule_access : sees
-  schedules ||--o{ schedule_access : visible_to
 ```
 
 ### 6.2 Tables (main columns)
@@ -180,9 +178,8 @@ Conventions: InnoDB, `utf8mb4` / `utf8mb4_unicode_520_ci` (accent-insensitive se
 | `gyms` | `id`, `slug` (unique), `name`, `country` (`UY`/`AR`/`BR`), `timezone` (IANA, e.g. `America/Montevideo`), `color`, `logo_key`, `status` (`active`/`suspended`), `created_at` |
 | `users` | `id`, `phone_e164` (unique), `photo_key`, `locale` (`es`/`en`, default `es`), `is_platform_owner`, `created_at`, `last_login_at` |
 | `memberships` | `id`, `gym_id`, `user_id`, `role` (`student`/`teacher`/`admin`), `full_name` (as the gym entered it), `status` (`active`/`hold`), `hold_since`, `invited_at`, `first_login_at`; unique `(gym_id, user_id, role)` |
-| `schedule_access` | `gym_id`, `schedule_id`, `membership_id` — which schedules a student sees |
 | `activities` | `id`, `gym_id`, `name`, `color`, `default_duration_min`, `default_capacity`, `active` |
-| `schedules` | `id`, `gym_id`, `name` ("Adultos · Verano"), `valid_from`, `valid_to`, `status` (`draft`/`published`) |
+| `schedules` | `id`, `gym_id`, `name` ("Adultos · Verano"), `valid_from`, `valid_to` — visible to every student of the gym as soon as it has classes |
 | `session_templates` | `id`, `gym_id`, `schedule_id`, `activity_id`, `weekday`, `start_local` (TIME), `duration_min`, `capacity`, `valid_from`, `valid_to` — weekly repeat |
 | `sessions` | `id`, `gym_id`, `schedule_id`, `activity_id`, `template_id` (NULL = one-time), `starts_at`, `ends_at`, `capacity`, `status` (`scheduled`/`cancelled`), `cancel_reason`; index `(gym_id, schedule_id, starts_at)` |
 | `bookings` | `id`, `gym_id`, `session_id`, `membership_id`, `user_id`, `starts_at`, `ends_at` (copy of the session time), `status` (`booked`/`cancelled`), `active_key` (generated, see §7), `created_at`, `cancelled_at`, `cancelled_by`; index `(user_id, status, starts_at)` |
@@ -223,7 +220,7 @@ COMMIT;
 | Rule | How |
 |---|---|
 | Session open | `status = 'scheduled'` and `starts_at > now` |
-| Student allowed | Active membership in the gym (not `hold`), gym not suspended, has `schedule_access` to the session's schedule |
+| Student allowed | Active membership in the gym (not `hold`), gym not suspended (every schedule of the gym is open to its students) |
 | Capacity ("Agotado") | Session row locked, booked count < `capacity` |
 | No overlapping classes | User row locked, no other `booked` row of the same user that overlaps in time. Per person, so it also covers classes in two different gyms |
 | No double booking (DB backstop) | `active_key TINYINT AS (IF(status = 'booked', 1, NULL)) STORED` + `UNIQUE (session_id, membership_id, active_key)`; cancelled rows have NULL and never collide |
@@ -246,9 +243,9 @@ All JSON. Errors: `{ "error": { "code": "phone_not_found", "message": "…" } }`
 | Auth | `POST /auth/request-link` · `POST /auth/redeem` · `POST /auth/logout` · `GET /me` (user, memberships, gyms) · `PATCH /me` (`locale`) · `PUT /me/photo` · `DELETE /me/photo` |
 | Student | `GET /gyms/{slug}/calendar?from=&to=` · `POST /gyms/{slug}/sessions/{id}/booking` · `DELETE /gyms/{slug}/sessions/{id}/booking` · `GET /gyms/{slug}/my-bookings?upcoming=true` |
 | Admin · activities | `GET/POST /admin/{slug}/activities` · `PATCH/DELETE /admin/{slug}/activities/{id}` |
-| Admin · schedules | `GET/POST /admin/{slug}/schedules` · `PATCH/DELETE …/{id}` · `POST …/{id}/publish` · `GET …/{id}/week?start=` |
+| Admin · schedules | `GET/POST /admin/{slug}/schedules` · `PATCH/DELETE …/{id}` · `GET …/{id}/week?start=` |
 | Admin · sessions | `POST /admin/{slug}/templates` · `PATCH/DELETE …/templates/{id}` · `POST /admin/{slug}/sessions` (one-time) · `PATCH …/sessions/{id}` · `POST …/sessions/{id}/cancel` · `GET …/sessions/{id}/roster` |
-| Admin · students | `GET /admin/{slug}/students?q=&status=` · `POST …/students` (sends SMS) · `PATCH …/students/{id}` · `POST …/students/{id}/hold` · `POST …/students/{id}/unhold` · `POST …/students/{id}/resend-link` · `PUT …/students/{id}/schedules` |
+| Admin · students | `GET /admin/{slug}/students?q=&status=` · `POST …/students` (sends SMS) · `PATCH …/students/{id}` · `POST …/students/{id}/hold` · `POST …/students/{id}/unhold` · `POST …/students/{id}/resend-link` |
 | Admin · staff | `GET/POST /admin/{slug}/staff` (`name`, `phone`, `role`: `admin`/`teacher`; sends SMS) · `PATCH/DELETE …/staff/{id}` |
 | Platform | `GET/POST /platform/gyms` · `PATCH /platform/gyms/{id}` · `POST /platform/gyms/{id}/suspend` · `POST …/resume` |
 
@@ -267,7 +264,7 @@ internal/
   auth/                       links, sessions, middleware, rate limits
   booking/                    calendar, book/cancel rules
   schedule/                   activities, schedules, templates, expansion
-  people/                     students, admins, hold, schedule access
+  people/                     students, admins, hold
   platform/                   gyms
   sms/                        Sender interface, Twilio, dev console sender, outbox worker
   media/                      photo validation, R2 client (S3 API)

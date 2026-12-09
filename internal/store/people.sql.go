@@ -41,37 +41,6 @@ func (q *Queries) PeopleCancelFutureBookings(ctx context.Context, arg PeopleCanc
 	return result.RowsAffected()
 }
 
-const peopleClearScheduleAccess = `-- name: PeopleClearScheduleAccess :exec
-DELETE FROM schedule_access WHERE gym_id = ? AND membership_id = ?
-`
-
-type PeopleClearScheduleAccessParams struct {
-	GymID        uint64
-	MembershipID uint64
-}
-
-func (q *Queries) PeopleClearScheduleAccess(ctx context.Context, arg PeopleClearScheduleAccessParams) error {
-	_, err := q.db.ExecContext(ctx, peopleClearScheduleAccess, arg.GymID, arg.MembershipID)
-	return err
-}
-
-const peopleCopyScheduleAccess = `-- name: PeopleCopyScheduleAccess :exec
-INSERT IGNORE INTO schedule_access (gym_id, schedule_id, membership_id)
-SELECT sa.gym_id, sa.schedule_id, ? FROM schedule_access sa
-WHERE sa.gym_id = ? AND sa.membership_id = ?
-`
-
-type PeopleCopyScheduleAccessParams struct {
-	ToMembershipID   uint64
-	GymID            uint64
-	FromMembershipID uint64
-}
-
-func (q *Queries) PeopleCopyScheduleAccess(ctx context.Context, arg PeopleCopyScheduleAccessParams) error {
-	_, err := q.db.ExecContext(ctx, peopleCopyScheduleAccess, arg.ToMembershipID, arg.GymID, arg.FromMembershipID)
-	return err
-}
-
 const peopleCountBookingRows = `-- name: PeopleCountBookingRows :one
 SELECT COUNT(*) FROM bookings WHERE gym_id = ? AND membership_id = ?
 `
@@ -97,9 +66,6 @@ JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = ? AND m.role = 'student'
   AND (? IS NULL OR m.full_name LIKE ?
        OR u.phone_e164 LIKE ? OR u.phone_e164 LIKE ?)
-  AND (? IS NULL OR EXISTS (
-       SELECT 1 FROM schedule_access sa
-       WHERE sa.gym_id = m.gym_id AND sa.membership_id = m.id AND sa.schedule_id = ?))
 `
 
 type PeopleCountStudentsParams struct {
@@ -107,7 +73,6 @@ type PeopleCountStudentsParams struct {
 	NameLike   sql.NullString
 	PhoneLike  string
 	PhoneLike2 string
-	ScheduleID sql.NullInt64
 }
 
 type PeopleCountStudentsRow struct {
@@ -124,8 +89,6 @@ func (q *Queries) PeopleCountStudents(ctx context.Context, arg PeopleCountStuden
 		arg.NameLike,
 		arg.PhoneLike,
 		arg.PhoneLike2,
-		arg.ScheduleID,
-		arg.ScheduleID,
 	)
 	var i PeopleCountStudentsRow
 	err := row.Scan(&i.AllCount, &i.ActiveCount, &i.HoldCount)
@@ -298,59 +261,6 @@ func (q *Queries) PeopleGetStudentForUpdate(ctx context.Context, arg PeopleGetSt
 	return i, err
 }
 
-const peopleListStudentSchedules = `-- name: PeopleListStudentSchedules :many
-SELECT sa.membership_id, s.id, s.name
-FROM schedule_access sa
-JOIN schedules s ON s.gym_id = sa.gym_id AND s.id = sa.schedule_id
-WHERE sa.gym_id = ? AND sa.membership_id IN (/*SLICE:membership_ids*/?)
-ORDER BY s.valid_from, s.name, s.id
-`
-
-type PeopleListStudentSchedulesParams struct {
-	GymID         uint64
-	MembershipIds []uint64
-}
-
-type PeopleListStudentSchedulesRow struct {
-	MembershipID uint64
-	ID           uint64
-	Name         string
-}
-
-func (q *Queries) PeopleListStudentSchedules(ctx context.Context, arg PeopleListStudentSchedulesParams) ([]PeopleListStudentSchedulesRow, error) {
-	query := peopleListStudentSchedules
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.GymID)
-	if len(arg.MembershipIds) > 0 {
-		for _, v := range arg.MembershipIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:membership_ids*/?", strings.Repeat(",?", len(arg.MembershipIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:membership_ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PeopleListStudentSchedulesRow{}
-	for rows.Next() {
-		var i PeopleListStudentSchedulesRow
-		if err := rows.Scan(&i.MembershipID, &i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const peopleListStudents = `-- name: PeopleListStudents :many
 
 SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, u.phone_e164, u.photo_key, u.last_login_at
@@ -360,9 +270,6 @@ WHERE m.gym_id = ? AND m.role = 'student'
   AND (? IS NULL OR m.status = ?)
   AND (? IS NULL OR m.full_name LIKE ?
        OR u.phone_e164 LIKE ? OR u.phone_e164 LIKE ?)
-  AND (? IS NULL OR EXISTS (
-       SELECT 1 FROM schedule_access sa
-       WHERE sa.gym_id = m.gym_id AND sa.membership_id = m.id AND sa.schedule_id = ?))
 ORDER BY m.full_name, m.id
 LIMIT ? OFFSET ?
 `
@@ -373,7 +280,6 @@ type PeopleListStudentsParams struct {
 	NameLike   sql.NullString
 	PhoneLike  string
 	PhoneLike2 string
-	ScheduleID sql.NullInt64
 	Limit      int32
 	Offset     int32
 }
@@ -387,7 +293,7 @@ type PeopleListStudentsRow struct {
 
 // People: students of a gym (internal/people). Every query takes gym_id.
 // Filters: status (NULL = all), name_like (NULL = no search; LIKE pattern, accent-insensitive by collation)
-// or phone_like / phone_like2 (digit patterns on the E.164), schedule_id (NULL = all).
+// or phone_like / phone_like2 (digit patterns on the E.164).
 func (q *Queries) PeopleListStudents(ctx context.Context, arg PeopleListStudentsParams) ([]PeopleListStudentsRow, error) {
 	rows, err := q.db.QueryContext(ctx, peopleListStudents,
 		arg.GymID,
@@ -397,8 +303,6 @@ func (q *Queries) PeopleListStudents(ctx context.Context, arg PeopleListStudents
 		arg.NameLike,
 		arg.PhoneLike,
 		arg.PhoneLike2,
-		arg.ScheduleID,
-		arg.ScheduleID,
 		arg.Limit,
 		arg.Offset,
 	)
@@ -458,49 +362,6 @@ func (q *Queries) PeopleMoveBookings(ctx context.Context, arg PeopleMoveBookings
 		arg.FromMembershipID,
 	)
 	return err
-}
-
-const peopleScheduleIDsInGym = `-- name: PeopleScheduleIDsInGym :many
-SELECT id FROM schedules WHERE gym_id = ? AND id IN (/*SLICE:ids*/?)
-`
-
-type PeopleScheduleIDsInGymParams struct {
-	GymID uint64
-	Ids   []uint64
-}
-
-func (q *Queries) PeopleScheduleIDsInGym(ctx context.Context, arg PeopleScheduleIDsInGymParams) ([]uint64, error) {
-	query := peopleScheduleIDsInGym
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.GymID)
-	if len(arg.Ids) > 0 {
-		for _, v := range arg.Ids {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uint64{}
-	for rows.Next() {
-		var id uint64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const peopleSetMembershipUser = `-- name: PeopleSetMembershipUser :exec

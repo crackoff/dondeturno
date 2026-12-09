@@ -67,16 +67,6 @@ func Book(ctx context.Context, q *store.Queries, st Student, sessionID uint64, n
 	if gs == store.GymsStatusSuspended {
 		return 0, apperr.ErrGymSuspended
 	}
-	acc, err := q.GetCalendarSessionAccess(ctx, store.GetCalendarSessionAccessParams{MembershipID: st.MembershipID, GymID: st.GymID, ID: sessionID})
-	if err != nil {
-		return 0, err
-	}
-	if acc.ScheduleStatus != store.SchedulesStatusPublished {
-		return 0, errSessionNotFound
-	}
-	if acc.HasAccess == 0 {
-		return 0, apperr.Forbidden("no_schedule_access", "no access to this schedule")
-	}
 	ms, err := q.GetMembershipStatusShared(ctx, store.GetMembershipStatusSharedParams{GymID: st.GymID, ID: st.MembershipID})
 	if err != nil {
 		return 0, err

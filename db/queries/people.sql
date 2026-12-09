@@ -2,7 +2,7 @@
 
 -- name: PeopleListStudents :many
 -- Filters: status (NULL = all), name_like (NULL = no search; LIKE pattern, accent-insensitive by collation)
--- or phone_like / phone_like2 (digit patterns on the E.164), schedule_id (NULL = all).
+-- or phone_like / phone_like2 (digit patterns on the E.164).
 SELECT sqlc.embed(m), u.phone_e164, u.photo_key, u.last_login_at
 FROM memberships m
 JOIN users u ON u.id = m.user_id
@@ -10,9 +10,6 @@ WHERE m.gym_id = sqlc.arg(gym_id) AND m.role = 'student'
   AND (sqlc.narg(status) IS NULL OR m.status = sqlc.narg(status))
   AND (sqlc.narg(name_like) IS NULL OR m.full_name LIKE sqlc.narg(name_like)
        OR u.phone_e164 LIKE sqlc.arg(phone_like) OR u.phone_e164 LIKE sqlc.arg(phone_like2))
-  AND (sqlc.narg(schedule_id) IS NULL OR EXISTS (
-       SELECT 1 FROM schedule_access sa
-       WHERE sa.gym_id = m.gym_id AND sa.membership_id = m.id AND sa.schedule_id = sqlc.narg(schedule_id)))
 ORDER BY m.full_name, m.id
 LIMIT ? OFFSET ?;
 
@@ -25,10 +22,7 @@ FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = sqlc.arg(gym_id) AND m.role = 'student'
   AND (sqlc.narg(name_like) IS NULL OR m.full_name LIKE sqlc.narg(name_like)
-       OR u.phone_e164 LIKE sqlc.arg(phone_like) OR u.phone_e164 LIKE sqlc.arg(phone_like2))
-  AND (sqlc.narg(schedule_id) IS NULL OR EXISTS (
-       SELECT 1 FROM schedule_access sa
-       WHERE sa.gym_id = m.gym_id AND sa.membership_id = m.id AND sa.schedule_id = sqlc.narg(schedule_id)));
+       OR u.phone_e164 LIKE sqlc.arg(phone_like) OR u.phone_e164 LIKE sqlc.arg(phone_like2));
 
 -- name: PeopleGetStudent :one
 SELECT sqlc.embed(m), u.phone_e164, u.photo_key, u.last_login_at
@@ -39,30 +33,12 @@ WHERE m.gym_id = ? AND m.id = ? AND m.role = 'student';
 -- name: PeopleGetStudentForUpdate :one
 SELECT * FROM memberships WHERE gym_id = ? AND id = ? AND role = 'student' FOR UPDATE;
 
--- name: PeopleListStudentSchedules :many
-SELECT sa.membership_id, s.id, s.name
-FROM schedule_access sa
-JOIN schedules s ON s.gym_id = sa.gym_id AND s.id = sa.schedule_id
-WHERE sa.gym_id = sqlc.arg(gym_id) AND sa.membership_id IN (sqlc.slice(membership_ids))
-ORDER BY s.valid_from, s.name, s.id;
-
 -- name: PeopleCountUpcomingBookings :many
 SELECT membership_id, COUNT(*) AS n
 FROM bookings
 WHERE gym_id = sqlc.arg(gym_id) AND membership_id IN (sqlc.slice(membership_ids))
   AND status = 'booked' AND starts_at > sqlc.arg(now)
 GROUP BY membership_id;
-
--- name: PeopleScheduleIDsInGym :many
-SELECT id FROM schedules WHERE gym_id = sqlc.arg(gym_id) AND id IN (sqlc.slice(ids));
-
--- name: PeopleClearScheduleAccess :exec
-DELETE FROM schedule_access WHERE gym_id = ? AND membership_id = ?;
-
--- name: PeopleCopyScheduleAccess :exec
-INSERT IGNORE INTO schedule_access (gym_id, schedule_id, membership_id)
-SELECT sa.gym_id, sa.schedule_id, sqlc.arg(to_membership_id) FROM schedule_access sa
-WHERE sa.gym_id = sqlc.arg(gym_id) AND sa.membership_id = sqlc.arg(from_membership_id);
 
 -- name: PeopleCancelFutureBookings :execrows
 -- Hold with "cancel future bookings": booked sessions of this membership that have not started.

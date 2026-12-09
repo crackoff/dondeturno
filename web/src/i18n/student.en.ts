@@ -79,7 +79,6 @@ export const studentEn: MessagesLike<StudentMessages> = {
   'error.booking_overlap': 'You already have another class at that time.',
   'error.booking_overlap_with': ({ name }: { name: string }) => `You already have ${name} at that time.`,
   'error.membership_on_hold': "Your account is on hold: you can't book.",
-  'error.no_schedule_access': "You don't have access to this schedule.",
   'error.booking_not_found': 'This booking no longer exists.',
   'error.session_started': "The class has started: it can't be cancelled.",
   'error.date_range_invalid': 'The dates are not valid.',

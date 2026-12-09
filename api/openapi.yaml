@@ -211,7 +211,7 @@ paths:
       operationId: getCalendar
       summary: Sessions the student can see in a date range
       description: |
-        Sessions of the published schedules the student has access to, `from`…`to` inclusive (gym-local dates),
+        Sessions of all the gym's schedules, `from`…`to` inclusive (gym-local dates),
         sorted by `starts_at`. Cancelled sessions are left out. Max range 42 days.
         Defaults: `from` = today in the gym's timezone, `to` = `from` + 6 days.
         Each item carries everything the card needs: `spots_left`, `booked_by_me`, `conflict_with`, `bookable`.
@@ -253,7 +253,7 @@ paths:
       description: |
         Error codes: `session_not_found` (404), `session_closed` (409, started or cancelled),
         `session_full` (409), `already_booked` (409), `booking_overlap` (409, `details.conflict_with` is a
-        `SessionConflict`), `membership_on_hold` (403), `no_schedule_access` (403), `gym_suspended` (403).
+        `SessionConflict`), `membership_on_hold` (403), `gym_suspended` (403).
       responses:
         '201':
           description: Booked. Returns the updated calendar item.
@@ -455,7 +455,7 @@ paths:
     post:
       tags: [admin-schedules]
       operationId: createSchedule
-      summary: Create a schedule (draft)
+      summary: Create a schedule
       description: 'Error codes: `date_range_invalid` (400, `valid_to` before `valid_from`).'
       requestBody:
         required: true
@@ -520,7 +520,7 @@ paths:
       operationId: deleteSchedule
       summary: Delete a schedule
       description: |
-        Deletes its templates, sessions and access rows. With future bookings and without `confirm=true` →
+        Deletes its templates and sessions. With future bookings and without `confirm=true` →
         `409 confirmation_required` (`details.future_bookings`). Error codes: `schedule_not_found` (404).
       parameters:
         - $ref: '#/components/parameters/Confirm'
@@ -535,28 +535,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /admin/{slug}/schedules/{id}/publish:
-    parameters:
-      - $ref: '#/components/parameters/Slug'
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [admin-schedules]
-      operationId: publishSchedule
-      summary: Publish a schedule so students with access see it
-      description: 'Idempotent. Error codes: `schedule_not_found` (404).'
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Schedule'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /admin/{slug}/schedules/{id}/week:
     parameters:
       - $ref: '#/components/parameters/Slug'
@@ -838,7 +816,7 @@ paths:
       tags: [admin-students]
       operationId: listStudents
       summary: List students
-      description: Sorted by name. `counts` ignores `status` (for the filter chips) but applies `q` and `schedule_id`.
+      description: Sorted by name. `counts` ignores `status` (for the filter chips) but applies `q`.
       parameters:
         - name: q
           in: query
@@ -850,11 +828,6 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/MembershipStatus'
-        - name: schedule_id
-          in: query
-          schema:
-            type: integer
-            format: int64
         - name: limit
           in: query
           schema:
@@ -888,10 +861,9 @@ paths:
       operationId: createStudent
       summary: Add a student and send the invite SMS
       description: |
-        Creates the user if the phone is new (a user can be in several gyms), the `student` membership, schedule access,
-        an invite token (7 days) and the Spanish invite SMS with the gym name.
-        Error codes: `phone_invalid` (400), `phone_country_not_supported` (400), `student_exists` (409),
-        `schedule_not_found` (404).
+        Creates the user if the phone is new (a user can be in several gyms), the `student` membership,
+        an invite token (7 days) and the Spanish invite SMS with the gym name. Students see all the gym's schedules.
+        Error codes: `phone_invalid` (400), `phone_country_not_supported` (400), `student_exists` (409).
       requestBody:
         required: true
         content:
@@ -1023,38 +995,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
-  /admin/{slug}/students/{id}/schedules:
-    parameters:
-      - $ref: '#/components/parameters/Slug'
-      - $ref: '#/components/parameters/StudentId'
-    put:
-      tags: [admin-students]
-      operationId: setStudentSchedules
-      summary: Replace the schedules a student can see
-      description: |
-        Existing bookings in schedules that are removed are kept. Error codes: `student_not_found` (404),
-        `schedule_not_found` (404).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StudentSchedulesRequest'
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Student'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
 
   # ───────────────────────────── admin-staff ─────────────────────────────
   /admin/{slug}/staff:
@@ -1418,9 +1358,6 @@ components:
     GymStatus:
       type: string
       enum: [active, suspended]
-    ScheduleStatus:
-      type: string
-      enum: [draft, published]
     SessionStatus:
       type: string
       enum: [scheduled, cancelled]
@@ -1775,7 +1712,7 @@ components:
             $ref: '#/components/schemas/Schedule'
     Schedule:
       type: object
-      required: [id, name, valid_from, valid_to, status, published_at, class_count, student_count]
+      required: [id, name, valid_from, valid_to, class_count]
       properties:
         id:
           type: integer
@@ -1789,17 +1726,9 @@ components:
         valid_to:
           type: string
           format: date
-        status:
-          $ref: '#/components/schemas/ScheduleStatus'
-        published_at:
-          type: [string, 'null']
-          format: date-time
         class_count:
           type: integer
           description: Weekly templates + upcoming one-time sessions (the number on the schedule tab).
-        student_count:
-          type: integer
-          description: Students with access to this schedule.
     ScheduleCreate:
       type: object
       required: [name, valid_from, valid_to]
@@ -2116,7 +2045,7 @@ components:
               type: integer
     Student:
       type: object
-      required: [id, user_id, full_name, phone, photo_url, status, hold_since, schedules, upcoming_bookings, invited_at, first_login_at, last_login_at]
+      required: [id, user_id, full_name, phone, photo_url, status, hold_since, upcoming_bookings, invited_at, first_login_at, last_login_at]
       properties:
         id:
           type: integer
@@ -2137,10 +2066,6 @@ components:
         hold_since:
           type: [string, 'null']
           format: date-time
-        schedules:
-          type: array
-          items:
-            $ref: '#/components/schemas/IdName'
         upcoming_bookings:
           type: integer
           description: Booked sessions in this gym that have not started ("Turnos").
@@ -2158,17 +2083,12 @@ components:
           description: Last sign-in of the person ("Último ingreso").
     StudentCreate:
       type: object
-      required: [full_name, phone, schedule_ids]
+      required: [full_name, phone]
       properties:
         full_name:
           $ref: '#/components/schemas/PersonName'
         phone:
           $ref: '#/components/schemas/PhoneInput'
-        schedule_ids:
-          type: array
-          items:
-            type: integer
-            format: int64
     StudentUpdate:
       type: object
       minProperties: 1
@@ -2183,15 +2103,6 @@ components:
         cancel_future_bookings:
           type: boolean
           default: false
-    StudentSchedulesRequest:
-      type: object
-      required: [schedule_ids]
-      properties:
-        schedule_ids:
-          type: array
-          items:
-            type: integer
-            format: int64
 
     # ───────── admin: staff ─────────
     StaffList:

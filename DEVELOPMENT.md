@@ -126,7 +126,7 @@ The schema in `db/migrations/00001_init.sql` is the whole of §6.2; phase 2 shou
 needed: a new `0000N_name.sql`, never edit a deployed one). Beyond §6.2 it has:
 `session_templates.expanded_until`, `sessions.occurrence_date` (+ `UNIQUE (template_id, occurrence_date)` for
 idempotent expansion), `sessions.overridden` (occurrence edited on its own), `sessions.cancelled_at`,
-`schedules.published_at`, `sms_outbox.sent_at`, `created_at`/`updated_at` columns, and `bookings (membership_id, user_id)`
+`sms_outbox.sent_at`, `created_at`/`updated_at` columns, and `bookings (membership_id, user_id)`
 → `memberships (id, user_id)` so a booking's user always matches its membership.
 A template cannot be deleted while sessions reference it (composite FK, no `SET NULL`): delete its future sessions and
 set `template_id = NULL` on past ones first. Times are UTC; local time + gym timezone → UTC is computed in Go.

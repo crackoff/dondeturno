@@ -12,7 +12,6 @@ const student = (over: Partial<Student>): Student => ({
   photo_url: null,
   status: 'active',
   hold_since: null,
-  schedules: [{ id: 1, name: 'Adultos' }],
   upcoming_bookings: 3,
   invited_at: '2026-11-20T12:00:00Z',
   first_login_at: '2026-11-21T12:00:00Z',

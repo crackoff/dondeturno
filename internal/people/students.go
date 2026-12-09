@@ -3,7 +3,6 @@ package people
 import (
 	"context"
 	"database/sql"
-	"slices"
 	"strconv"
 
 	"dondeturno/internal/apperr"
@@ -14,11 +13,10 @@ import (
 
 // StudentFilter is the students list query.
 type StudentFilter struct {
-	Q          string
-	Status     string // "" = all, "active", "hold"
-	ScheduleID uint64 // 0 = all
-	Limit      int
-	Offset     int
+	Q      string
+	Status string // "" = all, "active", "hold"
+	Limit  int
+	Offset int
 }
 
 // Counts are the filter chips (they ignore Status).
@@ -28,20 +26,19 @@ type Counts struct{ All, Active, Hold int }
 func (s *Service) ListStudents(ctx context.Context, gymID uint64, f StudentFilter) ([]Person, int, Counts, error) {
 	q := store.New(s.DB)
 	name, p1, p2 := SearchPatterns(f.Q)
-	sched := sql.NullInt64{Int64: int64(f.ScheduleID), Valid: f.ScheduleID != 0}
 	status := store.NullMembershipsStatus{MembershipsStatus: store.MembershipsStatus(f.Status), Valid: f.Status != ""}
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
 	rows, err := q.PeopleListStudents(ctx, store.PeopleListStudentsParams{
-		GymID: gymID, Status: status, NameLike: name, PhoneLike: p1, PhoneLike2: p2, ScheduleID: sched,
+		GymID: gymID, Status: status, NameLike: name, PhoneLike: p1, PhoneLike2: p2,
 		Limit: int32(f.Limit), Offset: int32(f.Offset),
 	})
 	if err != nil {
 		return nil, 0, Counts{}, err
 	}
 	c, err := q.PeopleCountStudents(ctx, store.PeopleCountStudentsParams{
-		GymID: gymID, NameLike: name, PhoneLike: p1, PhoneLike2: p2, ScheduleID: sched,
+		GymID: gymID, NameLike: name, PhoneLike: p1, PhoneLike2: p2,
 	})
 	if err != nil {
 		return nil, 0, Counts{}, err
@@ -81,7 +78,7 @@ func (s *Service) getStudent(ctx context.Context, q *store.Queries, gymID, id ui
 	return list[0], nil
 }
 
-// fillStudents adds schedules and upcoming bookings (two queries for the whole page).
+// fillStudents adds upcoming bookings (one query for the whole page).
 func (s *Service) fillStudents(ctx context.Context, q *store.Queries, gymID uint64, list []Person) error {
 	if len(list) == 0 {
 		return nil
@@ -91,15 +88,6 @@ func (s *Service) fillStudents(ctx context.Context, q *store.Queries, gymID uint
 	for i, p := range list {
 		ids[i] = p.Membership.ID
 		idx[p.Membership.ID] = i
-		list[i].Schedules = []Schedule{}
-	}
-	scheds, err := q.PeopleListStudentSchedules(ctx, store.PeopleListStudentSchedulesParams{GymID: gymID, MembershipIds: ids})
-	if err != nil {
-		return err
-	}
-	for _, r := range scheds {
-		i := idx[r.MembershipID]
-		list[i].Schedules = append(list[i].Schedules, Schedule{ID: r.ID, Name: r.Name})
 	}
 	counts, err := q.PeopleCountUpcomingBookings(ctx, store.PeopleCountUpcomingBookingsParams{GymID: gymID, MembershipIds: ids, Now: s.now()})
 	if err != nil {
@@ -111,46 +99,17 @@ func (s *Service) fillStudents(ctx context.Context, q *store.Queries, gymID uint
 	return nil
 }
 
-// checkSchedules dedupes ids and checks they all belong to the gym.
-func checkSchedules(ctx context.Context, q *store.Queries, gymID uint64, ids []int64) ([]uint64, error) {
-	want := make([]uint64, 0, len(ids))
-	for _, id := range ids {
-		if id <= 0 {
-			return nil, ErrScheduleNotFound
-		}
-		if !slices.Contains(want, uint64(id)) {
-			want = append(want, uint64(id))
-		}
-	}
-	if len(want) == 0 {
-		return want, nil
-	}
-	found, err := q.PeopleScheduleIDsInGym(ctx, store.PeopleScheduleIDsInGymParams{GymID: gymID, Ids: want})
-	if err != nil {
-		return nil, err
-	}
-	if len(found) != len(want) {
-		return nil, ErrScheduleNotFound
-	}
-	return want, nil
-}
-
 // NewStudent is the "Nuevo estudiante" form.
 type NewStudent struct {
-	FullName    string
-	Phone       string // E.164
-	ScheduleIDs []int64
+	FullName string
+	Phone    string // E.164
 }
 
-// CreateStudent upserts the user, creates the student membership and schedule access, and sends the invite
-// SMS, all in one transaction.
+// CreateStudent upserts the user, creates the student membership and sends the invite SMS, all in one
+// transaction.
 func (s *Service) CreateStudent(ctx context.Context, a Actor, in NewStudent) (Person, error) {
 	var id uint64
 	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
-		scheds, err := checkSchedules(ctx, q, a.Gym.ID, in.ScheduleIDs)
-		if err != nil {
-			return err
-		}
 		uid, err := q.UpsertUserByPhone(ctx, in.Phone)
 		if err != nil {
 			return err
@@ -166,17 +125,12 @@ func (s *Service) CreateStudent(ctx context.Context, a Actor, in NewStudent) (Pe
 			return err
 		}
 		id = uint64(mid)
-		for _, sid := range scheds {
-			if err := q.AddScheduleAccess(ctx, store.AddScheduleAccessParams{GymID: a.Gym.ID, ScheduleID: sid, MembershipID: id}); err != nil {
-				return err
-			}
-		}
 		if _, err := s.Auth.IssueInvite(ctx, q, auth.Invite{
 			UserID: uint64(uid), Phone: in.Phone, GymID: a.Gym.ID, GymName: a.Gym.Name, Role: string(store.MembershipsRoleStudent),
 		}); err != nil {
 			return err
 		}
-		return audit(ctx, q, a, "student.create", "membership", id, map[string]any{"full_name": in.FullName, "schedule_ids": scheds})
+		return audit(ctx, q, a, "student.create", "membership", id, map[string]any{"full_name": in.FullName})
 	})
 	if err != nil {
 		return Person{}, err
@@ -192,7 +146,7 @@ type StudentChange struct {
 
 // UpdateStudent changes the name and/or phone. A new phone moves the membership to the user with that phone
 // (created if needed) and sends a new invite. When the membership has booking rows (which reference
-// (membership, user)), a new membership is created for the new user, schedules and bookings move to it and
+// (membership, user)), a new membership is created for the new user, bookings move to it and
 // the old one is deleted, so the returned Person may have a new id.
 func (s *Service) UpdateStudent(ctx context.Context, a Actor, id uint64, ch StudentChange) (Person, error) {
 	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
@@ -268,9 +222,6 @@ func (s *Service) movePhone(ctx context.Context, q *store.Queries, a Actor, m st
 			return 0, err
 		}
 		newID = uint64(mid)
-		if err := q.PeopleCopyScheduleAccess(ctx, store.PeopleCopyScheduleAccessParams{ToMembershipID: newID, GymID: a.Gym.ID, FromMembershipID: m.ID}); err != nil {
-			return 0, err
-		}
 		if err := q.PeopleMoveBookings(ctx, store.PeopleMoveBookingsParams{ToMembershipID: newID, ToUserID: uid, GymID: a.Gym.ID, FromMembershipID: m.ID}); err != nil {
 			return 0, err
 		}
@@ -387,31 +338,4 @@ func (s *Service) ResendLink(ctx context.Context, a Actor, id uint64) error {
 		}
 		return q.SetMembershipInvited(ctx, store.SetMembershipInvitedParams{InvitedAt: nullTime(s.now()), GymID: a.Gym.ID, ID: id})
 	})
-}
-
-// SetSchedules replaces the schedules a student can see (existing bookings are kept).
-func (s *Service) SetSchedules(ctx context.Context, a Actor, id uint64, scheduleIDs []int64) (Person, error) {
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
-		m, err := q.PeopleGetStudentForUpdate(ctx, store.PeopleGetStudentForUpdateParams{GymID: a.Gym.ID, ID: id})
-		if err != nil {
-			return notFound(err, ErrStudentNotFound)
-		}
-		scheds, err := checkSchedules(ctx, q, a.Gym.ID, scheduleIDs)
-		if err != nil {
-			return err
-		}
-		if err := q.PeopleClearScheduleAccess(ctx, store.PeopleClearScheduleAccessParams{GymID: a.Gym.ID, MembershipID: m.ID}); err != nil {
-			return err
-		}
-		for _, sid := range scheds {
-			if err := q.AddScheduleAccess(ctx, store.AddScheduleAccessParams{GymID: a.Gym.ID, ScheduleID: sid, MembershipID: m.ID}); err != nil {
-				return err
-			}
-		}
-		return audit(ctx, q, a, "student.schedules", "membership", m.ID, map[string]any{"schedule_ids": scheds})
-	})
-	if err != nil {
-		return Person{}, err
-	}
-	return s.GetStudent(ctx, a.Gym.ID, id)
 }

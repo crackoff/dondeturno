@@ -29,10 +29,6 @@ func peopleActor(ctx context.Context) people.Actor {
 
 func (s *Server) studentDTO(p people.Person) Student {
 	m := p.Membership
-	scheds := make([]IdName, 0, len(p.Schedules))
-	for _, sc := range p.Schedules {
-		scheds = append(scheds, IdName{Id: int64(sc.ID), Name: sc.Name})
-	}
 	return Student{
 		Id:               int64(m.ID),
 		UserId:           int64(m.UserID),
@@ -41,7 +37,6 @@ func (s *Server) studentDTO(p people.Person) Student {
 		PhotoUrl:         s.MediaURL(p.PhotoKey),
 		Status:           MembershipStatus(m.Status),
 		HoldSince:        TimePtr(m.HoldSince),
-		Schedules:        scheds,
 		UpcomingBookings: p.UpcomingBookings,
 		InvitedAt:        TimePtr(m.InvitedAt),
 		FirstLoginAt:     TimePtr(m.FirstLoginAt),
@@ -58,9 +53,6 @@ func (s *Server) ListStudents(ctx context.Context, req ListStudentsRequestObject
 	}
 	if p.Status != nil {
 		f.Status = string(*p.Status)
-	}
-	if p.ScheduleId != nil && *p.ScheduleId > 0 {
-		f.ScheduleID = uint64(*p.ScheduleId)
 	}
 	if p.Limit != nil {
 		f.Limit = *p.Limit
@@ -87,7 +79,7 @@ func (s *Server) CreateStudent(ctx context.Context, req CreateStudentRequestObje
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.people().CreateStudent(ctx, peopleActor(ctx), people.NewStudent{FullName: b.FullName, Phone: e164, ScheduleIDs: b.ScheduleIds})
+	st, err := s.people().CreateStudent(ctx, peopleActor(ctx), people.NewStudent{FullName: b.FullName, Phone: e164})
 	if err != nil {
 		return nil, err
 	}
@@ -136,13 +128,4 @@ func (s *Server) ResendStudentLink(ctx context.Context, req ResendStudentLinkReq
 		return nil, err
 	}
 	return ResendStudentLink204Response{}, nil
-}
-
-// SetStudentSchedules: (PUT /admin/{slug}/students/{id}/schedules)
-func (s *Server) SetStudentSchedules(ctx context.Context, req SetStudentSchedulesRequestObject) (SetStudentSchedulesResponseObject, error) {
-	st, err := s.people().SetSchedules(ctx, peopleActor(ctx), uint64(req.Id), req.Body.ScheduleIds)
-	if err != nil {
-		return nil, err
-	}
-	return SetStudentSchedules200JSONResponse(s.studentDTO(st)), nil
 }

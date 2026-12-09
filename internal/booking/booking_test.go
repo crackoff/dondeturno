@@ -31,11 +31,11 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// setup: gym with a published schedule, an activity, one class tomorrow 10:00–12:00 with the given capacity.
+// setup: gym with a schedule, an activity, one class tomorrow 10:00–12:00 with the given capacity.
 func setup(t *testing.T, capacity int) (*schedtest.Gym, api.Schedule, api.Activity, api.AdminSession) {
 	env := apitest.New(t, sharedDB)
 	g := schedtest.NewGym(t, env, "")
-	sch := g.Schedule("Adultos", true)
+	sch := g.Schedule("Adultos")
 	act := g.Activity("Kayak Surf", 120, 10)
 	s := g.OneTime(sch.Id, act.Id, 1, "10:00", 120, capacity)
 	return g, sch, act, s
@@ -43,8 +43,8 @@ func setup(t *testing.T, capacity int) (*schedtest.Gym, api.Schedule, api.Activi
 
 func TestBookAndCancel(t *testing.T) {
 	t.Parallel()
-	g, sch, _, s := setup(t, 3)
-	st := g.NewStudent("Ana", sch.Id)
+	g, _, _, s := setup(t, 3)
+	st := g.NewStudent("Ana")
 
 	c := g.Calendar(st.Tok, 0)
 	if c.Timezone != "America/Montevideo" || c.MembershipStatus != "active" || schedtest.Date(c.From.Time) != schedtest.Date(g.Today()) {
@@ -85,9 +85,9 @@ func TestBookAndCancel(t *testing.T) {
 
 func TestSessionFull(t *testing.T) {
 	t.Parallel()
-	g, sch, _, s := setup(t, 1)
-	a := g.NewStudent("Ana", sch.Id)
-	b := g.NewStudent("Bruno", sch.Id)
+	g, _, _, s := setup(t, 1)
+	a := g.NewStudent("Ana")
+	b := g.NewStudent("Bruno")
 	g.Book(a.Tok, s.Id).Expect(t, 201)
 	g.Book(b.Tok, s.Id).ExpectError(t, 409, "session_full")
 	item, _ := schedtest.Find(g.Calendar(b.Tok, 0), s.Id)
@@ -107,7 +107,7 @@ func TestConcurrentLastSpot(t *testing.T) {
 	const n = 8
 	students := make([]schedtest.Student, n)
 	for i := range students {
-		students[i] = g.NewStudent(fmt.Sprintf("S%d", i), sch.Id)
+		students[i] = g.NewStudent(fmt.Sprintf("S%d", i))
 	}
 	codes := make([]string, n)
 	statuses := make([]int, n)
@@ -141,7 +141,7 @@ func TestConcurrentLastSpot(t *testing.T) {
 
 	// Same student, parallel requests on a roomy class.
 	s2 := g.OneTime(sch.Id, s.Activity.Id, 2, "10:00", 60, 5)
-	me := g.NewStudent("Twice", sch.Id)
+	me := g.NewStudent("Twice")
 	var mu sync.Mutex
 	res := map[string]int{}
 	for i := 0; i < 4; i++ {
@@ -163,14 +163,14 @@ func TestConcurrentLastSpot(t *testing.T) {
 // Overlap is per person across gyms.
 func TestOverlapAcrossGyms(t *testing.T) {
 	t.Parallel()
-	gA, schA, _, sA := setup(t, 5) // tomorrow 10:00–12:00 in gym A
+	gA, _, _, sA := setup(t, 5) // tomorrow 10:00–12:00 in gym A
 	gB := schedtest.NewGym(t, gA.Env, "")
-	schB := gB.Schedule("B", true)
+	schB := gB.Schedule("B")
 	actB := gB.Activity("SUP", 120, 8)
 	sB := gB.OneTime(schB.Id, actB.Id, 1, "11:00", 120, 8) // 11:00–13:00 overlaps
 	sB2 := gB.OneTime(schB.Id, actB.Id, 1, "12:00", 60, 8) // 12:00–13:00 touches, no overlap
-	stA := gA.NewStudent("Laura", schA.Id)
-	stB := gB.AddStudent(stA.User, "Laura", schB.Id)
+	stA := gA.NewStudent("Laura")
+	stB := gB.AddStudent(stA.User, "Laura")
 
 	gA.Book(stA.Tok, sA.Id).Expect(t, 201)
 	r := gB.Book(stB.Tok, sB.Id).ExpectError(t, 409, "booking_overlap")
@@ -200,13 +200,13 @@ func TestOverlapAcrossGyms(t *testing.T) {
 	gB.Book(stB.Tok, sB.Id).Expect(t, 201)
 }
 
-func TestHoldAccessDraftSuspended(t *testing.T) {
+func TestHoldOtherScheduleSuspended(t *testing.T) {
 	t.Parallel()
-	g, sch, act, s := setup(t, 5)
+	g, _, act, s := setup(t, 5)
 	ctx := context.Background()
 	q := store.New(sharedDB)
 
-	held := g.NewStudent("Carla", sch.Id)
+	held := g.NewStudent("Carla")
 	if err := q.SetMembershipStatus(ctx, store.SetMembershipStatusParams{Status: store.MembershipsStatusHold, HoldSince: sql.NullTime{Time: time.Now(), Valid: true}, GymID: g.Gym.ID, ID: held.Membership.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -217,27 +217,18 @@ func TestHoldAccessDraftSuspended(t *testing.T) {
 	}
 	g.Book(held.Tok, s.Id).ExpectError(t, 403, "membership_on_hold")
 
-	// No access to the schedule: not in the calendar, booking refused.
-	other := g.Schedule("Otro", true)
+	// A class added to a new schedule is in every student's calendar right away and bookable.
+	other := g.Schedule("Otro")
 	so := g.OneTime(other.Id, act.Id, 1, "15:00", 60, 5)
-	st := g.NewStudent("Diego", sch.Id)
-	if _, ok := schedtest.Find(g.Calendar(st.Tok, 0), so.Id); ok {
-		t.Fatal("session of a schedule without access is visible")
+	st := g.NewStudent("Diego")
+	if item, ok := schedtest.Find(g.Calendar(st.Tok, 0), so.Id); !ok || !item.Bookable {
+		t.Fatalf("class of a new schedule %+v %v", item, ok)
 	}
-	g.Book(st.Tok, so.Id).ExpectError(t, 403, "no_schedule_access")
-
-	// Draft schedule: invisible even with access.
-	draft := g.Schedule("Borrador", false)
-	sd := g.OneTime(draft.Id, act.Id, 1, "16:00", 60, 5)
-	g.Grant(st.Membership, draft.Id)
-	if _, ok := schedtest.Find(g.Calendar(st.Tok, 0), sd.Id); ok {
-		t.Fatal("draft schedule visible")
-	}
-	g.Book(st.Tok, sd.Id).ExpectError(t, 404, "session_not_found")
+	g.Book(st.Tok, so.Id).Expect(t, 201)
 
 	// Another gym's session id → not found.
 	g2 := schedtest.NewGym(t, g.Env, "")
-	sch2 := g2.Schedule("X", true)
+	sch2 := g2.Schedule("X")
 	s2 := g2.OneTime(sch2.Id, g2.Activity("Y", 60, 5).Id, 1, "10:00", 60, 5)
 	g.Book(st.Tok, s2.Id).ExpectError(t, 404, "session_not_found")
 	g.Env.Do("DELETE", g.S("/sessions/%d/booking", s2.Id), nil, st.Tok).ExpectError(t, 404, "booking_not_found")
@@ -256,7 +247,7 @@ func TestHoldAccessDraftSuspended(t *testing.T) {
 func TestClosedAndStarted(t *testing.T) {
 	t.Parallel()
 	g, sch, act, s := setup(t, 5)
-	st := g.NewStudent("Elena", sch.Id)
+	st := g.NewStudent("Elena")
 
 	// Cancelled by the admin: closed, and the booking is cancelled with it.
 	s2 := g.OneTime(sch.Id, act.Id, 1, "14:00", 60, 5)
@@ -276,7 +267,7 @@ func TestClosedAndStarted(t *testing.T) {
 	g.Env.Clock.Advance(s.StartsAt.Sub(g.Env.Clock.Now()) + time.Minute)
 	tok := g.Env.Login(st.User.ID)
 	g.Env.Do("DELETE", g.S("/sessions/%d/booking", s.Id), nil, tok).ExpectError(t, 409, "session_started")
-	other := g.NewStudent("Late", sch.Id)
+	other := g.NewStudent("Late")
 	g.Book(other.Tok, s.Id).ExpectError(t, 409, "session_closed")
 	// Upcoming keeps the running class until it ends.
 	if l := g.MyBookings(tok, false); len(l) != 1 || l[0].SessionId != s.Id {
@@ -288,7 +279,7 @@ func TestClosedAndStarted(t *testing.T) {
 func TestErrorDetailsShape(t *testing.T) {
 	t.Parallel()
 	g, sch, act, _ := setup(t, 5)
-	st := g.NewStudent("Ana", sch.Id)
+	st := g.NewStudent("Ana")
 	a := g.OneTime(sch.Id, act.Id, 3, "10:00", 60, 5)
 	b := g.OneTime(sch.Id, act.Id, 3, "10:30", 60, 5)
 	g.Book(st.Tok, a.Id).Expect(t, 201)

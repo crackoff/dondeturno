@@ -1,9 +1,9 @@
 // Estudiantes (AdminStudents / AdminStudentsTeacher / AdminMobileStudents).
 import { useEffect, useState, type ReactElement } from 'react'
 import { adminT as t } from '@/i18n/admin'
-import { Button, Chip, EmptyState, IconButton, IconChevronLeft, IconChevronRight, IconPlus, IconUsers, SearchInput, Select, toast } from '@/ui'
+import { Button, Chip, EmptyState, IconButton, IconChevronLeft, IconChevronRight, IconPlus, IconUsers, SearchInput, toast } from '@/ui'
 import { AdminPageHeader } from '../AdminLayout'
-import { useSchedules, useStudents, useUnholdStudent, type MembershipStatus, type Student } from '../api'
+import { useStudents, useUnholdStudent, type MembershipStatus, type Student } from '../api'
 import { LoadState, SplitLayout, useAdmin } from '../common'
 import { useAdminErrorText } from '../lib/errors'
 import { useIsDesktop } from '../lib/useMediaQuery'
@@ -28,24 +28,22 @@ export function StudentsPage(): ReactElement {
   const desktop = useIsDesktop()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<MembershipStatus | undefined>(undefined)
-  const [scheduleId, setScheduleId] = useState<number | undefined>(undefined)
   const [offset, setOffset] = useState(0)
   const [editing, setEditing] = useState<Editing>(null)
   const [holding, setHolding] = useState<Student | null>(null)
   const q = useDebounced(query.trim(), 250)
 
-  const schedules = useSchedules(slug)
-  const students = useStudents(slug, { q: q || undefined, status, schedule_id: scheduleId, limit: PAGE, offset })
+  const students = useStudents(slug, { q: q || undefined, status, limit: PAGE, offset })
   const unhold = useUnholdStudent(slug)
   const errorText = useAdminErrorText()
 
-  useEffect(() => setOffset(0), [q, status, scheduleId])
+  useEffect(() => setOffset(0), [q, status])
 
   const data = students.data
   const rows = data?.students ?? []
   const counts = data?.counts ?? { all: 0, active: 0, hold: 0 }
-  const filtered = !!q || status !== undefined || scheduleId !== undefined
-  // Keep the edited row in sync with refetched data (hold state, schedules).
+  const filtered = !!q || status !== undefined
+  // Keep the edited row in sync with refetched data (hold state).
   const editingStudent = editing?.kind === 'edit' ? rows.find((s) => s.id === editing.student.id) ?? editing.student : undefined
 
   const toggleHold = (s: Student): void => {
@@ -69,7 +67,6 @@ export function StudentsPage(): ReactElement {
         gymName={membership.gym.name}
         gymCountry={membership.gym.country}
         canHold={isAdmin}
-        schedules={schedules.data ?? []}
         student={editingStudent}
         onClose={() => setEditing(null)}
         onHold={(s) => setHolding(s)}
@@ -150,26 +147,6 @@ export function StudentsPage(): ReactElement {
       </div>
     ) : null
 
-  const scheduleSelect = (schedules.data?.length ?? 0) > 1 && (
-    <div className="w-full md:w-[200px]">
-      <label htmlFor="st-sched" className="sr-only">
-        {t('students.scheduleFilter')}
-      </label>
-      <Select
-        id="st-sched"
-        value={scheduleId ?? ''}
-        onChange={(e) => setScheduleId(e.target.value ? Number(e.target.value) : undefined)}
-      >
-        <option value="">{t('students.allSchedules')}</option>
-        {schedules.data?.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </Select>
-    </div>
-  )
-
   return (
     <>
       <AdminPageHeader
@@ -201,8 +178,6 @@ export function StudentsPage(): ReactElement {
                   wrapperClassName="flex-[1_1_240px] max-w-[320px]"
                 />
                 {chips}
-                <span className="flex-1" />
-                {scheduleSelect}
               </div>
               {body}
               {pager}
@@ -222,7 +197,6 @@ export function StudentsPage(): ReactElement {
               onChange={(e) => setQuery(e.target.value)}
             />
             {chips}
-            {scheduleSelect}
           </div>
           <div>
             {isAdmin && rows.length > 0 && (
