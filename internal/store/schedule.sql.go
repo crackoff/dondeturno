@@ -11,42 +11,6 @@ import (
 	"time"
 )
 
-const countStudentsBySchedule = `-- name: CountStudentsBySchedule :many
-SELECT sa.schedule_id, COUNT(*) AS n
-FROM schedule_access sa
-JOIN memberships m ON m.gym_id = sa.gym_id AND m.id = sa.membership_id
-WHERE sa.gym_id = ? AND m.role = 'student'
-GROUP BY sa.schedule_id
-`
-
-type CountStudentsByScheduleRow struct {
-	ScheduleID uint64
-	N          int64
-}
-
-func (q *Queries) CountStudentsBySchedule(ctx context.Context, gymID uint64) ([]CountStudentsByScheduleRow, error) {
-	rows, err := q.db.QueryContext(ctx, countStudentsBySchedule, gymID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CountStudentsByScheduleRow{}
-	for rows.Next() {
-		var i CountStudentsByScheduleRow
-		if err := rows.Scan(&i.ScheduleID, &i.N); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const countTemplatesBySchedule = `-- name: CountTemplatesBySchedule :many
 SELECT schedule_id, COUNT(*) AS n FROM session_templates WHERE gym_id = ? GROUP BY schedule_id
 `
@@ -250,7 +214,7 @@ func (q *Queries) DeleteTemplate(ctx context.Context, arg DeleteTemplateParams) 
 }
 
 const getSchedule = `-- name: GetSchedule :one
-SELECT id, gym_id, name, valid_from, valid_to, status, published_at, created_at FROM schedules WHERE gym_id = ? AND id = ?
+SELECT id, gym_id, name, valid_from, valid_to, created_at FROM schedules WHERE gym_id = ? AND id = ?
 `
 
 type GetScheduleParams struct {
@@ -267,15 +231,13 @@ func (q *Queries) GetSchedule(ctx context.Context, arg GetScheduleParams) (Sched
 		&i.Name,
 		&i.ValidFrom,
 		&i.ValidTo,
-		&i.Status,
-		&i.PublishedAt,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getScheduleByName = `-- name: GetScheduleByName :one
-SELECT id, gym_id, name, valid_from, valid_to, status, published_at, created_at FROM schedules WHERE gym_id = ? AND name = ? ORDER BY id LIMIT 1
+SELECT id, gym_id, name, valid_from, valid_to, created_at FROM schedules WHERE gym_id = ? AND name = ? ORDER BY id LIMIT 1
 `
 
 type GetScheduleByNameParams struct {
@@ -292,15 +254,13 @@ func (q *Queries) GetScheduleByName(ctx context.Context, arg GetScheduleByNamePa
 		&i.Name,
 		&i.ValidFrom,
 		&i.ValidTo,
-		&i.Status,
-		&i.PublishedAt,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getScheduleForUpdate = `-- name: GetScheduleForUpdate :one
-SELECT id, gym_id, name, valid_from, valid_to, status, published_at, created_at FROM schedules WHERE gym_id = ? AND id = ? FOR UPDATE
+SELECT id, gym_id, name, valid_from, valid_to, created_at FROM schedules WHERE gym_id = ? AND id = ? FOR UPDATE
 `
 
 type GetScheduleForUpdateParams struct {
@@ -317,8 +277,6 @@ func (q *Queries) GetScheduleForUpdate(ctx context.Context, arg GetScheduleForUp
 		&i.Name,
 		&i.ValidFrom,
 		&i.ValidTo,
-		&i.Status,
-		&i.PublishedAt,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -481,7 +439,7 @@ func (q *Queries) ListScheduleTemplates(ctx context.Context, arg ListScheduleTem
 
 const listSchedules = `-- name: ListSchedules :many
 
-SELECT id, gym_id, name, valid_from, valid_to, status, published_at, created_at FROM schedules WHERE gym_id = ? ORDER BY valid_from DESC, id
+SELECT id, gym_id, name, valid_from, valid_to, created_at FROM schedules WHERE gym_id = ? ORDER BY valid_from DESC, id
 `
 
 // Schedules and weekly templates.
@@ -500,8 +458,6 @@ func (q *Queries) ListSchedules(ctx context.Context, gymID uint64) ([]Schedule, 
 			&i.Name,
 			&i.ValidFrom,
 			&i.ValidTo,
-			&i.Status,
-			&i.PublishedAt,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -515,21 +471,6 @@ func (q *Queries) ListSchedules(ctx context.Context, gymID uint64) ([]Schedule, 
 		return nil, err
 	}
 	return items, nil
-}
-
-const publishSchedule = `-- name: PublishSchedule :exec
-UPDATE schedules SET status = 'published', published_at = COALESCE(published_at, ?) WHERE gym_id = ? AND id = ?
-`
-
-type PublishScheduleParams struct {
-	PublishedAt sql.NullTime
-	GymID       uint64
-	ID          uint64
-}
-
-func (q *Queries) PublishSchedule(ctx context.Context, arg PublishScheduleParams) error {
-	_, err := q.db.ExecContext(ctx, publishSchedule, arg.PublishedAt, arg.GymID, arg.ID)
-	return err
 }
 
 const setTemplateExpandedUntil = `-- name: SetTemplateExpandedUntil :exec

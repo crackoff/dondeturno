@@ -86,16 +86,13 @@ func (g *Gym) Activity(name string, dur, capacity int) api.Activity {
 	return a
 }
 
-// Schedule creates a schedule from a week ago to 90 days ahead; publish publishes it.
-func (g *Gym) Schedule(name string, publish bool) api.Schedule {
+// Schedule creates a schedule from a week ago to 90 days ahead.
+func (g *Gym) Schedule(name string) api.Schedule {
 	g.T.Helper()
 	var s api.Schedule
 	today := g.Today()
 	g.Env.Do("POST", g.A("/schedules"), map[string]any{"name": name, "valid_from": Date(today.AddDate(0, 0, -7)), "valid_to": Date(today.AddDate(0, 0, 90))}, g.AdminTok).
 		Expect(g.T, 201).JSON(g.T, &s)
-	if publish {
-		g.Env.Do("POST", g.A("/schedules/%d/publish", s.Id), nil, g.AdminTok).Expect(g.T, 200).JSON(g.T, &s)
-	}
 	return s
 }
 
@@ -106,29 +103,18 @@ type Student struct {
 	Tok        string
 }
 
-// NewStudent creates a user with a student membership and access to the schedules.
-func (g *Gym) NewStudent(name string, schedules ...int64) Student {
+// NewStudent creates a user with a student membership (students see all the gym's schedules).
+func (g *Gym) NewStudent(name string) Student {
 	g.T.Helper()
 	u := testdb.User(g.T, g.Env.DB, Phone())
-	return g.AddStudent(u, name, schedules...)
+	return g.AddStudent(u, name)
 }
 
 // AddStudent makes an existing user a student here (e.g. a second gym).
-func (g *Gym) AddStudent(u store.User, name string, schedules ...int64) Student {
+func (g *Gym) AddStudent(u store.User, name string) Student {
 	g.T.Helper()
 	m := testdb.Member(g.T, g.Env.DB, g.Gym.ID, u.ID, store.MembershipsRoleStudent, name)
-	for _, s := range schedules {
-		g.Grant(m, s)
-	}
 	return Student{User: u, Membership: m, Tok: g.Env.Login(u.ID)}
-}
-
-// Grant gives a student access to a schedule.
-func (g *Gym) Grant(m store.Membership, scheduleID int64) {
-	g.T.Helper()
-	if err := store.New(g.Env.DB).AddScheduleAccess(context.Background(), store.AddScheduleAccessParams{GymID: g.Gym.ID, ScheduleID: uint64(scheduleID), MembershipID: m.ID}); err != nil {
-		g.T.Fatal(err)
-	}
 }
 
 // OneTime creates a one-time class days days from today at start (HH:MM).

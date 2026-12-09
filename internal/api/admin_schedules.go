@@ -14,12 +14,12 @@ import (
 	"dondeturno/internal/store"
 )
 
-// scheduleCounts holds class_count and student_count per schedule of a gym.
-type scheduleCounts struct{ classes, students map[uint64]int64 }
+// scheduleCounts holds class_count per schedule of a gym.
+type scheduleCounts struct{ classes map[uint64]int64 }
 
 func (s *Server) loadScheduleCounts(ctx context.Context, gymID uint64) (scheduleCounts, error) {
 	q := s.Q()
-	c := scheduleCounts{classes: map[uint64]int64{}, students: map[uint64]int64{}}
+	c := scheduleCounts{classes: map[uint64]int64{}}
 	tpls, err := q.CountTemplatesBySchedule(ctx, gymID)
 	if err != nil {
 		return c, err
@@ -34,21 +34,13 @@ func (s *Server) loadScheduleCounts(ctx context.Context, gymID uint64) (schedule
 	for _, r := range once {
 		c.classes[r.ScheduleID] += r.N
 	}
-	st, err := q.CountStudentsBySchedule(ctx, gymID)
-	if err != nil {
-		return c, err
-	}
-	for _, r := range st {
-		c.students[r.ScheduleID] = r.N
-	}
 	return c, nil
 }
 
 func scheduleDTO(sch store.Schedule, c scheduleCounts) Schedule {
 	return Schedule{
 		Id: int64(sch.ID), Name: sch.Name, ValidFrom: apiDate(sch.ValidFrom), ValidTo: apiDate(sch.ValidTo),
-		Status: ScheduleStatus(sch.Status), PublishedAt: TimePtr(sch.PublishedAt),
-		ClassCount: int(c.classes[sch.ID]), StudentCount: int(c.students[sch.ID]),
+		ClassCount: int(c.classes[sch.ID]),
 	}
 }
 
@@ -141,34 +133,6 @@ func (s *Server) DeleteSchedule(ctx context.Context, req DeleteScheduleRequestOb
 		return nil, err
 	}
 	return DeleteSchedule204Response{}, nil
-}
-
-// PublishSchedule: (POST /admin/{slug}/schedules/{id}/publish)
-func (s *Server) PublishSchedule(ctx context.Context, req PublishScheduleRequestObject) (PublishScheduleResponseObject, error) {
-	a := auth.MustGym(ctx)
-	var sch store.Schedule
-	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
-		if _, err := q.GetScheduleForUpdate(ctx, store.GetScheduleForUpdateParams{GymID: a.GymID(), ID: uint64(req.Id)}); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return schedule.ErrScheduleNotFound
-			}
-			return err
-		}
-		if err := q.PublishSchedule(ctx, store.PublishScheduleParams{PublishedAt: sql.NullTime{Time: s.now(), Valid: true}, GymID: a.GymID(), ID: uint64(req.Id)}); err != nil {
-			return err
-		}
-		var err error
-		sch, err = q.GetSchedule(ctx, store.GetScheduleParams{GymID: a.GymID(), ID: uint64(req.Id)})
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	out, err := s.scheduleResponse(ctx, sch)
-	if err != nil {
-		return nil, err
-	}
-	return PublishSchedule200JSONResponse(out), nil
 }
 
 // GetScheduleWeek: (GET /admin/{slug}/schedules/{id}/week)

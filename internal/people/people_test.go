@@ -50,8 +50,7 @@ type fx struct {
 	otherGym         store.Gym
 	otherStudent     store.Membership
 	otherStaff       store.Membership
-	otherSchedule    uint64
-	scheduleA, schB  uint64
+	scheduleA        uint64
 	activity         uint64
 	otherAdminToken  string
 	otherAdminMember store.Membership
@@ -82,8 +81,6 @@ func setup(t *testing.T) *fx {
 	f.otherStaff = f.otherAdminMember
 	f.otherAdminToken = env.Login(oa.ID)
 	f.scheduleA = schedule(t, env.DB, f.gym.ID, "Adultos · Verano")
-	f.schB = schedule(t, env.DB, f.gym.ID, "Niñez y adolescencia")
-	f.otherSchedule = schedule(t, env.DB, f.otherGym.ID, "Other")
 	f.activity = activity(t, env.DB, f.gym.ID)
 	return f
 }
@@ -99,7 +96,7 @@ func exec(t *testing.T, db *sql.DB, q string, args ...any) uint64 {
 }
 
 func schedule(t *testing.T, db *sql.DB, gymID uint64, name string) uint64 {
-	return exec(t, db, `INSERT INTO schedules (gym_id, name, valid_from, valid_to, status) VALUES (?, ?, '2026-01-01', '2027-12-31', 'published')`, gymID, name)
+	return exec(t, db, `INSERT INTO schedules (gym_id, name, valid_from, valid_to) VALUES (?, ?, '2026-01-01', '2027-12-31')`, gymID, name)
 }
 
 func activity(t *testing.T, db *sql.DB, gymID uint64) uint64 {
@@ -184,7 +181,6 @@ func TestListStudentsSearch(t *testing.T) {
 	carla, _ := f.student(t, "Carla Ruiz")
 	f.student(t, "Ana Torres")
 	env.Do("POST", fmt.Sprintf("%s/students/%d/hold", f.base, carla.ID), nil, f.admin).Expect(t, 200)
-	exec(t, env.DB, `INSERT INTO schedule_access (gym_id, schedule_id, membership_id) VALUES (?, ?, ?)`, f.gym.ID, f.schB, elena.ID)
 
 	get := func(query string) api.StudentList {
 		t.Helper()
@@ -212,17 +208,11 @@ func TestListStudentsSearch(t *testing.T) {
 	if l := get("?status=hold"); strings.Join(names(l), ",") != "Carla Ruiz" || l.Total != 1 || l.Counts.All != 4 {
 		t.Fatalf("hold: %v %d %+v", names(l), l.Total, l.Counts)
 	}
-	if l := get(fmt.Sprintf("?schedule_id=%d", f.schB)); strings.Join(names(l), ",") != "Elena Gómez" || l.Counts.All != 1 {
-		t.Fatalf("schedule: %v %+v", names(l), l.Counts)
-	}
 	if l := get("?limit=2&offset=1"); strings.Join(names(l), ",") != "Bruno Díaz,Carla Ruiz" || l.Total != 4 {
 		t.Fatalf("page: %v %d", names(l), l.Total)
 	}
 	if l := get("?q=zzz"); len(l.Students) != 0 || l.Total != 0 || l.Counts.All != 0 {
 		t.Fatalf("none: %+v", l)
-	}
-	if l := get(""); l.Students[3].Schedules[0].Name != "Niñez y adolescencia" {
-		t.Fatalf("schedules: %+v", l.Students[3])
 	}
 }
 
@@ -231,11 +221,10 @@ func TestCreateStudentInviteAndResend(t *testing.T) {
 	f := setup(t)
 	env := f.env
 	nat, e164 := newPhone()
-	body := map[string]any{"full_name": "Ana Pérez", "phone": phone(nat), "schedule_ids": []uint64{f.scheduleA, f.scheduleA}}
+	body := map[string]any{"full_name": "Ana Pérez", "phone": phone(nat)}
 	var st api.Student
 	env.Do("POST", f.base+"/students", body, f.teacher).Expect(t, 201).JSON(t, &st)
-	if st.FullName != "Ana Pérez" || st.Phone != e164 || st.Status != "active" || len(st.Schedules) != 1 ||
-		st.Schedules[0].Id != int64(f.scheduleA) || st.InvitedAt == nil || st.FirstLoginAt != nil {
+	if st.FullName != "Ana Pérez" || st.Phone != e164 || st.Status != "active" || st.InvitedAt == nil || st.FirstLoginAt != nil {
 		t.Fatalf("created %+v", st)
 	}
 	code1, sms, _ := lastSMS(t, env.DB, e164)
@@ -246,17 +235,14 @@ func TestCreateStudentInviteAndResend(t *testing.T) {
 		t.Fatalf("audit %d", n)
 	}
 	env.Do("POST", f.base+"/students", body, f.admin).ExpectError(t, 409, "student_exists")
-	nat2, _ := newPhone()
-	env.Do("POST", f.base+"/students", map[string]any{"full_name": "X", "phone": phone(nat2), "schedule_ids": []uint64{f.otherSchedule}}, f.admin).
-		ExpectError(t, 404, "schedule_not_found")
-	env.Do("POST", f.base+"/students", map[string]any{"full_name": "X", "phone": map[string]any{"country": "UY", "phone": "123"}, "schedule_ids": []uint64{}}, f.admin).
+	env.Do("POST", f.base+"/students", map[string]any{"full_name": "X", "phone": map[string]any{"country": "UY", "phone": "123"}}, f.admin).
 		ExpectError(t, 400, "phone_invalid")
-	env.Do("POST", f.base+"/students", map[string]any{"full_name": "X", "phone": map[string]any{"country": "US", "phone": "2025550101"}, "schedule_ids": []uint64{}}, f.admin).
+	env.Do("POST", f.base+"/students", map[string]any{"full_name": "X", "phone": map[string]any{"country": "US", "phone": "2025550101"}}, f.admin).
 		ExpectError(t, 400, "phone_country_not_supported")
 
 	// The same person can be a student of another gym too.
 	other := "/api/v1/admin/" + f.otherGym.Slug + "/students"
-	env.Do("POST", other, map[string]any{"full_name": "Ana P.", "phone": phone(nat), "schedule_ids": []uint64{}}, f.otherAdminToken).Expect(t, 201)
+	env.Do("POST", other, map[string]any{"full_name": "Ana P.", "phone": phone(nat)}, f.otherAdminToken).Expect(t, 201)
 
 	// Resend: new link, the old one is revoked.
 	code2 := code1
@@ -354,25 +340,15 @@ func TestTeacherLimits(t *testing.T) {
 	}
 	// Teachers manage students otherwise.
 	env.Do("PATCH", fmt.Sprintf("%s/students/%d", f.base, m.ID), map[string]any{"full_name": "Diego P."}, f.teacher).Expect(t, 200)
-	env.Do("PUT", fmt.Sprintf("%s/students/%d/schedules", f.base, m.ID), map[string]any{"schedule_ids": []uint64{f.scheduleA}}, f.teacher).Expect(t, 200)
 }
 
-func TestUpdateStudentAndSchedules(t *testing.T) {
+func TestUpdateStudent(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	env := f.env
 	m, _ := f.student(t, "Hernán López")
 	path := fmt.Sprintf("%s/students/%d", f.base, m.ID)
 	var st api.Student
-	env.Do("PUT", path+"/schedules", map[string]any{"schedule_ids": []uint64{f.scheduleA, f.schB}}, f.admin).Expect(t, 200).JSON(t, &st)
-	if len(st.Schedules) != 2 {
-		t.Fatalf("schedules %+v", st.Schedules)
-	}
-	env.Do("PUT", path+"/schedules", map[string]any{"schedule_ids": []uint64{f.schB}}, f.admin).Expect(t, 200).JSON(t, &st)
-	if len(st.Schedules) != 1 || st.Schedules[0].Id != int64(f.schB) {
-		t.Fatalf("schedules %+v", st.Schedules)
-	}
-	env.Do("PUT", path+"/schedules", map[string]any{"schedule_ids": []uint64{f.otherSchedule}}, f.admin).ExpectError(t, 404, "schedule_not_found")
 	env.Do("PATCH", path, map[string]any{"full_name": "Hernán López Ruiz"}, f.admin).Expect(t, 200).JSON(t, &st)
 	if st.FullName != "Hernán López Ruiz" || st.Id != int64(m.ID) {
 		t.Fatalf("rename %+v", st)
@@ -389,13 +365,12 @@ func TestUpdateStudentAndSchedules(t *testing.T) {
 		t.Fatalf("audit %d", n)
 	}
 
-	// New phone with bookings: a new membership takes the bookings and schedules.
+	// New phone with bookings: a new membership takes the bookings.
 	m2, _ := f.student(t, "Gabriela Romero")
 	b := f.booking(t, m2, env.Clock.Now().Add(24*time.Hour))
-	exec(t, env.DB, `INSERT INTO schedule_access (gym_id, schedule_id, membership_id) VALUES (?, ?, ?)`, f.gym.ID, f.scheduleA, m2.ID)
 	nat2, e2 := newPhone()
 	env.Do("PATCH", fmt.Sprintf("%s/students/%d", f.base, m2.ID), map[string]any{"phone": phone(nat2), "full_name": "Gabi Romero"}, f.admin).Expect(t, 200).JSON(t, &st)
-	if st.Id == int64(m2.ID) || st.Phone != e2 || st.FullName != "Gabi Romero" || st.UpcomingBookings != 1 || len(st.Schedules) != 1 {
+	if st.Id == int64(m2.ID) || st.Phone != e2 || st.FullName != "Gabi Romero" || st.UpcomingBookings != 1 {
 		t.Fatalf("phone move with bookings %+v", st)
 	}
 	if n := count(t, env.DB, `SELECT COUNT(*) FROM bookings WHERE id = ? AND membership_id = ? AND user_id = ?`, b, st.Id, st.UserId); n != 1 {
@@ -471,16 +446,13 @@ func TestPeopleCrossTenant(t *testing.T) {
 		code               string
 	}{
 		{"list students B", "GET", other + "/students", nil, 404, "gym_not_found"},
-		{"create student B", "POST", other + "/students", map[string]any{"full_name": "X", "phone": phone(nat), "schedule_ids": []uint64{}}, 404, "gym_not_found"},
+		{"create student B", "POST", other + "/students", map[string]any{"full_name": "X", "phone": phone(nat)}, 404, "gym_not_found"},
 		{"hold in B", "POST", fmt.Sprintf("%s/students/%d/hold", other, f.otherStudent.ID), nil, 404, "gym_not_found"},
 		{"staff B", "GET", other + "/staff", nil, 404, "gym_not_found"},
 		{"patch B student via A", "PATCH", fmt.Sprintf("%s/students/%d", f.base, f.otherStudent.ID), map[string]any{"full_name": "X"}, 404, "student_not_found"},
 		{"hold B student via A", "POST", fmt.Sprintf("%s/students/%d/hold", f.base, f.otherStudent.ID), nil, 404, "student_not_found"},
 		{"unhold B student via A", "POST", fmt.Sprintf("%s/students/%d/unhold", f.base, f.otherStudent.ID), nil, 404, "student_not_found"},
 		{"resend B student via A", "POST", fmt.Sprintf("%s/students/%d/resend-link", f.base, f.otherStudent.ID), nil, 404, "student_not_found"},
-		{"schedules B student via A", "PUT", fmt.Sprintf("%s/students/%d/schedules", f.base, f.otherStudent.ID), map[string]any{"schedule_ids": []uint64{}}, 404, "student_not_found"},
-		{"B schedule on A student", "POST", f.base + "/students", map[string]any{"full_name": "X", "phone": phone(nat), "schedule_ids": []uint64{f.otherSchedule}}, 404, "schedule_not_found"},
-		{"filter by B schedule", "GET", fmt.Sprintf("%s/students?schedule_id=%d", f.base, f.otherSchedule), nil, 200, ""},
 		{"patch B staff via A", "PATCH", fmt.Sprintf("%s/staff/%d", f.base, f.otherStaff.ID), map[string]any{"role": "teacher"}, 404, "staff_not_found"},
 		{"delete B staff via A", "DELETE", fmt.Sprintf("%s/staff/%d", f.base, f.otherStaff.ID), nil, 404, "staff_not_found"},
 	}
@@ -489,11 +461,6 @@ func TestPeopleCrossTenant(t *testing.T) {
 		if res.Status != c.status || res.ErrorCode() != c.code {
 			t.Errorf("%s: got %d %q, want %d %q (%s)", c.name, res.Status, res.ErrorCode(), c.status, c.code, res.Body)
 		}
-	}
-	var l api.StudentList
-	env.Do("GET", fmt.Sprintf("%s/students?schedule_id=%d", f.base, f.otherSchedule), nil, f.admin).Expect(t, 200).JSON(t, &l)
-	if l.Total != 0 {
-		t.Fatalf("B schedule filter leaked %+v", l)
 	}
 	// B's rows are untouched.
 	m, err := store.New(env.DB).GetMembership(context.Background(), store.GetMembershipParams{GymID: f.otherGym.ID, ID: f.otherStudent.ID})

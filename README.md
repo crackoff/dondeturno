@@ -19,7 +19,7 @@
 ## Features
 
 **Students** (mobile PWA, Spanish or English)
-- Week calendar of the classes they have access to, with spots left
+- Week calendar of all the gym's classes, with spots left
 - One-tap booking and cancelling until the class starts
 - Guarded against overbooking and overlapping classes, even across two gyms
 - Profile photo, language switch, several gyms on one phone number
@@ -27,7 +27,7 @@
 **Gym admins and teachers** (desktop and mobile, Spanish)
 - Activities with color, default duration and capacity
 - Schedules with weekly templates or one-off classes; edit, cancel or move a single class
-- Students: add by phone, give access to schedules, resend the sign-in link, put on hold
+- Students: add by phone, resend the sign-in link, put on hold
 - Rosters per class; staff management (admins only)
 
 **Platform owner**

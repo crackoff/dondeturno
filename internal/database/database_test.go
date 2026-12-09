@@ -75,10 +75,8 @@ func TestSchemaConstraints(t *testing.T) {
 	schB := mustExec("INSERT INTO schedules (gym_id,name,valid_from,valid_to) VALUES (?, 'S','2026-12-01','2027-03-31')", gB)
 	mustFail("INSERT INTO schedules (gym_id,name,valid_from,valid_to) VALUES (?, 'bad','2027-01-01','2026-01-01')", gA)
 
-	// A session of gym B cannot use gym A's activity; access of gym A cannot point at gym B's schedule.
+	// A session of gym B cannot use gym A's activity.
 	mustFail("INSERT INTO sessions (gym_id,schedule_id,activity_id,starts_at,ends_at,capacity) VALUES (?,?,?, '2026-12-08 11:00','2026-12-08 13:00',8)", gB, schB, actA)
-	mustFail("INSERT INTO schedule_access (gym_id,schedule_id,membership_id) VALUES (?,?,?)", gA, schB, mA)
-	mustExec("INSERT INTO schedule_access (gym_id,schedule_id,membership_id) VALUES (?,?,?)", gA, schA, mA)
 
 	s := mustExec("INSERT INTO sessions (gym_id,schedule_id,activity_id,starts_at,ends_at,capacity) VALUES (?,?,?, '2026-12-08 11:00','2026-12-08 13:00',8)", gA, schA, actA)
 	ins := "INSERT INTO bookings (gym_id,session_id,membership_id,user_id,starts_at,ends_at) VALUES (?,?,?,?, '2026-12-08 11:00','2026-12-08 13:00')"

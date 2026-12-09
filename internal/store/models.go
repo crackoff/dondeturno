@@ -366,64 +366,6 @@ func AllMembershipsStatusValues() []MembershipsStatus {
 	}
 }
 
-type SchedulesStatus string
-
-const (
-	SchedulesStatusDraft     SchedulesStatus = "draft"
-	SchedulesStatusPublished SchedulesStatus = "published"
-)
-
-func (e *SchedulesStatus) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = SchedulesStatus(s)
-	case string:
-		*e = SchedulesStatus(s)
-	default:
-		return fmt.Errorf("unsupported scan type for SchedulesStatus: %T", src)
-	}
-	return nil
-}
-
-type NullSchedulesStatus struct {
-	SchedulesStatus SchedulesStatus
-	Valid           bool // Valid is true if SchedulesStatus is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullSchedulesStatus) Scan(value interface{}) error {
-	if value == nil {
-		ns.SchedulesStatus, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.SchedulesStatus.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullSchedulesStatus) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.SchedulesStatus), nil
-}
-
-func (e SchedulesStatus) Valid() bool {
-	switch e {
-	case SchedulesStatusDraft,
-		SchedulesStatusPublished:
-		return true
-	}
-	return false
-}
-
-func AllSchedulesStatusValues() []SchedulesStatus {
-	return []SchedulesStatus{
-		SchedulesStatusDraft,
-		SchedulesStatusPublished,
-	}
-}
-
 type SessionsStatus string
 
 const (
@@ -686,21 +628,12 @@ type Membership struct {
 }
 
 type Schedule struct {
-	ID          uint64
-	GymID       uint64
-	Name        string
-	ValidFrom   time.Time
-	ValidTo     time.Time
-	Status      SchedulesStatus
-	PublishedAt sql.NullTime
-	CreatedAt   time.Time
-}
-
-type ScheduleAccess struct {
-	GymID        uint64
-	ScheduleID   uint64
-	MembershipID uint64
-	CreatedAt    time.Time
+	ID        uint64
+	GymID     uint64
+	Name      string
+	ValidFrom time.Time
+	ValidTo   time.Time
+	CreatedAt time.Time
 }
 
 type Session struct {

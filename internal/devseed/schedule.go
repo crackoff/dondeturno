@@ -140,13 +140,6 @@ func seedSchedule(ctx context.Context, e *Env) error {
 		}
 	}
 
-	// Every seed student sees the adults schedule.
-	for _, m := range e.StudentList {
-		if err := q.AddScheduleAccess(ctx, store.AddScheduleAccessParams{GymID: g.ID, ScheduleID: adults.ID, MembershipID: m.ID}); err != nil {
-			return err
-		}
-	}
-
 	for key, names := range seedBookings {
 		tpl := keys[key]
 		next, err := q.ListTemplateFutureSessions(ctx, store.ListTemplateFutureSessionsParams{
@@ -179,7 +172,7 @@ func seedSchedule(ctx context.Context, e *Env) error {
 	return nil
 }
 
-// seedOneSchedule finds or creates a published schedule from a week ago to ~4 months ahead (extending it on
+// seedOneSchedule finds or creates a schedule from a week ago to ~4 months ahead (extending it on
 // re-runs), creates its weekly classes once and expands them.
 func seedOneSchedule(ctx context.Context, e *Env, name string, classes []seedClass, acts map[string]store.Activity,
 	loc *time.Location, today time.Time, keys map[string]store.SessionTemplate) (store.Schedule, error) {
@@ -202,9 +195,6 @@ func seedOneSchedule(ctx context.Context, e *Env, name string, classes []seedCla
 			return sch, err
 		}
 		sch.ValidTo = to
-	}
-	if err := q.PublishSchedule(ctx, store.PublishScheduleParams{PublishedAt: sql.NullTime{Time: e.Now, Valid: true}, GymID: g.ID, ID: sch.ID}); err != nil {
-		return sch, err
 	}
 	tpls, err := q.ListScheduleTemplates(ctx, store.ListScheduleTemplatesParams{GymID: g.ID, ScheduleID: sch.ID})
 	if err != nil {

@@ -10,21 +10,6 @@ import (
 	"database/sql"
 )
 
-const addScheduleAccess = `-- name: AddScheduleAccess :exec
-INSERT IGNORE INTO schedule_access (gym_id, schedule_id, membership_id) VALUES (?, ?, ?)
-`
-
-type AddScheduleAccessParams struct {
-	GymID        uint64
-	ScheduleID   uint64
-	MembershipID uint64
-}
-
-func (q *Queries) AddScheduleAccess(ctx context.Context, arg AddScheduleAccessParams) error {
-	_, err := q.db.ExecContext(ctx, addScheduleAccess, arg.GymID, arg.ScheduleID, arg.MembershipID)
-	return err
-}
-
 const countMembershipsForUser = `-- name: CountMembershipsForUser :one
 SELECT COUNT(*) FROM memberships WHERE user_id = ?
 `

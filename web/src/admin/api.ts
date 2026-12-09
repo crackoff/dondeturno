@@ -130,14 +130,6 @@ export function useDeleteSchedule(slug: string): UseMutationResult<void, Error, 
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: ({ id, confirm }) => api.del<void>(`${base(slug)}/schedules/${id}${confirmQ(confirm)}`),
-    onSuccess: () => invalidate(adminKeys.schedules(slug), adminKeys.weeks(slug), adminKeys.students(slug)),
-  })
-}
-
-export function usePublishSchedule(slug: string): UseMutationResult<Schedule, Error, number> {
-  const invalidate = useInvalidate()
-  return useMutation({
-    mutationFn: (id) => api.post<Schedule>(`${base(slug)}/schedules/${id}/publish`),
     onSuccess: () => invalidate(adminKeys.schedules(slug), adminKeys.weeks(slug)),
   })
 }
@@ -230,7 +222,6 @@ export function useRoster(slug: string, sessionId: number | undefined): UseQuery
 export interface StudentQuery {
   q?: string
   status?: MembershipStatus
-  schedule_id?: number
   limit?: number
   offset?: number
 }
@@ -245,7 +236,7 @@ export function useStudents(slug: string, params: StudentQuery): UseQueryResult<
 
 function useStudentInvalidate(slug: string): () => Promise<void> {
   const invalidate = useInvalidate()
-  return () => invalidate(adminKeys.students(slug), adminKeys.schedules(slug), adminKeys.rosters(slug), adminKeys.weeks(slug))
+  return () => invalidate(adminKeys.students(slug), adminKeys.rosters(slug), adminKeys.weeks(slug))
 }
 
 export function useCreateStudent(slug: string): UseMutationResult<Student, Error, StudentCreate> {
@@ -253,22 +244,11 @@ export function useCreateStudent(slug: string): UseMutationResult<Student, Error
   return useMutation({ mutationFn: (body) => api.post<Student>(`${base(slug)}/students`, body), onSuccess: done })
 }
 
-export interface StudentSave {
-  id: number
-  body?: StudentUpdate
-  scheduleIds?: number[]
-}
-
-/** Edit: PATCH name/phone (when changed), then PUT the schedules (when changed). */
-export function useSaveStudent(slug: string): UseMutationResult<Student | undefined, Error, StudentSave> {
+/** Edit: PATCH name and/or phone. */
+export function useSaveStudent(slug: string): UseMutationResult<Student, Error, { id: number; body: StudentUpdate }> {
   const done = useStudentInvalidate(slug)
   return useMutation({
-    mutationFn: async ({ id, body, scheduleIds }) => {
-      let out: Student | undefined
-      if (body && Object.keys(body).length > 0) out = await api.patch<Student>(`${base(slug)}/students/${id}`, body)
-      if (scheduleIds) out = await api.put<Student>(`${base(slug)}/students/${id}/schedules`, { schedule_ids: scheduleIds })
-      return out
-    },
+    mutationFn: ({ id, body }) => api.patch<Student>(`${base(slug)}/students/${id}`, body),
     onSuccess: done,
   })
 }

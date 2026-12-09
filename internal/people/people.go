@@ -18,12 +18,11 @@ import (
 
 // Errors (codes listed in api/openapi.yaml).
 var (
-	ErrStudentNotFound  = apperr.NotFound("student_not_found", "student not found")
-	ErrStudentExists    = apperr.Conflict("student_exists", "this phone already is a student of the gym")
-	ErrScheduleNotFound = apperr.NotFound("schedule_not_found", "schedule not found")
-	ErrStaffNotFound    = apperr.NotFound("staff_not_found", "staff member not found")
-	ErrStaffExists      = apperr.Conflict("staff_exists", "this phone already is staff of the gym")
-	ErrLastAdmin        = apperr.Conflict("last_admin", "the gym must keep one admin")
+	ErrStudentNotFound = apperr.NotFound("student_not_found", "student not found")
+	ErrStudentExists   = apperr.Conflict("student_exists", "this phone already is a student of the gym")
+	ErrStaffNotFound   = apperr.NotFound("staff_not_found", "staff member not found")
+	ErrStaffExists     = apperr.Conflict("staff_exists", "this phone already is staff of the gym")
+	ErrLastAdmin       = apperr.Conflict("last_admin", "the gym must keep one admin")
 )
 
 // Service runs the people rules.
@@ -54,14 +53,7 @@ type Person struct {
 	PhotoKey    sql.NullString
 	LastLoginAt sql.NullTime
 	// Students only.
-	Schedules        []Schedule
 	UpcomingBookings int
-}
-
-// Schedule is a schedule a student can see.
-type Schedule struct {
-	ID   uint64
-	Name string
 }
 
 func nullTime(t time.Time) sql.NullTime { return sql.NullTime{Time: t, Valid: true} }

@@ -7,9 +7,6 @@ SELECT status FROM memberships WHERE gym_id = ? AND id = ? LOCK IN SHARE MODE;
 -- name: GetGymStatusShared :one
 SELECT status FROM gyms WHERE id = ? LOCK IN SHARE MODE;
 
--- name: HasScheduleAccess :one
-SELECT COUNT(*) FROM schedule_access WHERE gym_id = ? AND schedule_id = ? AND membership_id = ?;
-
 -- name: CountBooked :one
 SELECT COUNT(*) FROM bookings WHERE gym_id = ? AND session_id = ? AND status = 'booked';
 
@@ -69,16 +66,15 @@ WHERE gym_id = sqlc.arg(gym_id) AND status = 'booked' AND session_id IN (sqlc.sl
 ORDER BY user_id;
 
 -- name: ListCalendarSessions :many
--- Published, scheduled sessions the student has access to, starting in [from, to).
+-- Scheduled sessions of all the gym's schedules, starting in [from, to).
 SELECT s.id, s.schedule_id, sc.name AS schedule_name, s.starts_at, s.ends_at, s.capacity,
        a.id AS activity_id, a.name AS activity_name, a.color AS activity_color,
        CAST((SELECT COUNT(*) FROM bookings b WHERE b.session_id = s.id AND b.status = 'booked') AS SIGNED) AS booked_count,
        CAST((SELECT COUNT(*) FROM bookings b2 WHERE b2.session_id = s.id AND b2.status = 'booked' AND b2.membership_id = sqlc.arg(membership_id)) AS SIGNED) AS mine
 FROM sessions s
 JOIN schedules sc ON sc.gym_id = s.gym_id AND sc.id = s.schedule_id
-JOIN schedule_access sa ON sa.schedule_id = s.schedule_id AND sa.membership_id = sqlc.arg(membership_id)
 JOIN activities a ON a.gym_id = s.gym_id AND a.id = s.activity_id
-WHERE s.gym_id = sqlc.arg(gym_id) AND sc.status = 'published' AND s.status = 'scheduled'
+WHERE s.gym_id = sqlc.arg(gym_id) AND s.status = 'scheduled'
   AND s.starts_at >= sqlc.arg(from_at) AND s.starts_at < sqlc.arg(to_at)
 ORDER BY s.starts_at, s.id;
 
@@ -91,14 +87,6 @@ SELECT s.id, s.schedule_id, sc.name AS schedule_name, s.starts_at, s.ends_at, s.
 FROM sessions s
 JOIN schedules sc ON sc.gym_id = s.gym_id AND sc.id = s.schedule_id
 JOIN activities a ON a.gym_id = s.gym_id AND a.id = s.activity_id
-WHERE s.gym_id = sqlc.arg(gym_id) AND s.id = sqlc.arg(id);
-
--- name: GetCalendarSessionAccess :one
--- Whether the student may see the session in the calendar (published schedule + access).
-SELECT sc.status AS schedule_status,
-       CAST((SELECT COUNT(*) FROM schedule_access sa WHERE sa.schedule_id = s.schedule_id AND sa.membership_id = sqlc.arg(membership_id)) AS SIGNED) AS has_access
-FROM sessions s
-JOIN schedules sc ON sc.gym_id = s.gym_id AND sc.id = s.schedule_id
 WHERE s.gym_id = sqlc.arg(gym_id) AND s.id = sqlc.arg(id);
 
 -- name: ListMyUpcomingBookings :many
@@ -129,7 +117,3 @@ JOIN memberships m ON m.gym_id = b.gym_id AND m.id = b.membership_id
 JOIN users u ON u.id = b.user_id
 WHERE b.gym_id = ? AND b.session_id = ? AND b.status = 'booked'
 ORDER BY b.created_at, b.id;
-
--- name: ListSessionAccessMemberships :many
--- Seed and tests: memberships with access to a schedule.
-SELECT membership_id FROM schedule_access WHERE gym_id = ? AND schedule_id = ? ORDER BY membership_id;

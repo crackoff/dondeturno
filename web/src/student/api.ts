@@ -87,8 +87,8 @@ export interface BookingVars {
 
 type Snapshot = [readonly unknown[], unknown][]
 
-/** Codes after which `/me` may be stale (membership put on hold, gym suspended, access removed). */
-const ME_CODES = new Set(['membership_on_hold', 'gym_suspended', 'no_schedule_access', 'gym_not_found'])
+/** Codes after which `/me` may be stale (membership put on hold, gym suspended). */
+const ME_CODES = new Set(['membership_on_hold', 'gym_suspended', 'gym_not_found'])
 
 export function useBooking(slug: string, gymName: string): UseMutationResult<CalendarSession, Error, BookingVars, { snapshot: Snapshot }> {
   const qc = useQueryClient()

@@ -10,7 +10,6 @@ import (
 )
 
 type Querier interface {
-	AddScheduleAccess(ctx context.Context, arg AddScheduleAccessParams) error
 	CancelBookingRow(ctx context.Context, arg CancelBookingRowParams) error
 	CancelSessionBookings(ctx context.Context, arg CancelSessionBookingsParams) (int64, error)
 	CancelSessionRow(ctx context.Context, arg CancelSessionRowParams) error
@@ -25,7 +24,6 @@ type Querier interface {
 	CountSentSMSForPhone(ctx context.Context, arg CountSentSMSForPhoneParams) (int64, error)
 	// Any status: a session with booking history is cancelled instead of deleted.
 	CountSessionBookingRows(ctx context.Context, arg CountSessionBookingRowsParams) (int64, error)
-	CountStudentsBySchedule(ctx context.Context, gymID uint64) ([]CountStudentsByScheduleRow, error)
 	CountTemplatesBySchedule(ctx context.Context, gymID uint64) ([]CountTemplatesByScheduleRow, error)
 	CountUpcomingOneTimeBySchedule(ctx context.Context, arg CountUpcomingOneTimeByScheduleParams) ([]CountUpcomingOneTimeByScheduleRow, error)
 	CreateActivity(ctx context.Context, arg CreateActivityParams) (int64, error)
@@ -58,8 +56,6 @@ type Querier interface {
 	GetAuthSessionByHash(ctx context.Context, arg GetAuthSessionByHashParams) (GetAuthSessionByHashRow, error)
 	// One session in the calendar shape (after booking / cancelling).
 	GetCalendarSession(ctx context.Context, arg GetCalendarSessionParams) (GetCalendarSessionRow, error)
-	// Whether the student may see the session in the calendar (published schedule + access).
-	GetCalendarSessionAccess(ctx context.Context, arg GetCalendarSessionAccessParams) (GetCalendarSessionAccessRow, error)
 	GetGymByID(ctx context.Context, id uint64) (Gym, error)
 	GetGymBySlug(ctx context.Context, slug string) (Gym, error)
 	GetGymStatusShared(ctx context.Context, id uint64) (GymsStatus, error)
@@ -79,7 +75,6 @@ type Querier interface {
 	GetTemplateForUpdate(ctx context.Context, arg GetTemplateForUpdateParams) (SessionTemplate, error)
 	GetUserByID(ctx context.Context, id uint64) (User, error)
 	GetUserByPhone(ctx context.Context, phoneE164 string) (User, error)
-	HasScheduleAccess(ctx context.Context, arg HasScheduleAccessParams) (int64, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
 	InsertBooking(ctx context.Context, arg InsertBookingParams) (int64, error)
 	// Concrete sessions (classes).
@@ -93,7 +88,7 @@ type Querier interface {
 	ListActivityFutureSessionsForUpdate(ctx context.Context, arg ListActivityFutureSessionsForUpdateParams) ([]Session, error)
 	ListActivityTemplates(ctx context.Context, arg ListActivityTemplatesParams) ([]SessionTemplate, error)
 	ListBookedUsersForSessions(ctx context.Context, arg ListBookedUsersForSessionsParams) ([]uint64, error)
-	// Published, scheduled sessions the student has access to, starting in [from, to).
+	// Scheduled sessions of all the gym's schedules, starting in [from, to).
 	ListCalendarSessions(ctx context.Context, arg ListCalendarSessionsParams) ([]ListCalendarSessionsRow, error)
 	// Templates of active gyms with what expansion needs.
 	ListExpansionTemplates(ctx context.Context) ([]ListExpansionTemplatesRow, error)
@@ -107,8 +102,6 @@ type Querier interface {
 	ListScheduleTemplates(ctx context.Context, arg ListScheduleTemplatesParams) ([]SessionTemplate, error)
 	// Schedules and weekly templates.
 	ListSchedules(ctx context.Context, gymID uint64) ([]Schedule, error)
-	// Seed and tests: memberships with access to a schedule.
-	ListSessionAccessMemberships(ctx context.Context, arg ListSessionAccessMembershipsParams) ([]uint64, error)
 	ListSessionBooked(ctx context.Context, arg ListSessionBookedParams) ([]ListSessionBookedRow, error)
 	// Schedules that have a weekly class of each activity ("Se usa en").
 	ListTemplateActivityUsage(ctx context.Context, gymID uint64) ([]ListTemplateActivityUsageRow, error)
@@ -137,8 +130,6 @@ type Querier interface {
 	OpsDeleteStaleLoginTokens(ctx context.Context, arg OpsDeleteStaleLoginTokensParams) (int64, error)
 	// Hold with "cancel future bookings": booked sessions of this membership that have not started.
 	PeopleCancelFutureBookings(ctx context.Context, arg PeopleCancelFutureBookingsParams) (int64, error)
-	PeopleClearScheduleAccess(ctx context.Context, arg PeopleClearScheduleAccessParams) error
-	PeopleCopyScheduleAccess(ctx context.Context, arg PeopleCopyScheduleAccessParams) error
 	PeopleCountBookingRows(ctx context.Context, arg PeopleCountBookingRowsParams) (int64, error)
 	// Same filters as PeopleListStudents without status (for the filter chips).
 	PeopleCountStudents(ctx context.Context, arg PeopleCountStudentsParams) (PeopleCountStudentsRow, error)
@@ -147,14 +138,12 @@ type Querier interface {
 	PeopleDeleteMembership(ctx context.Context, arg PeopleDeleteMembershipParams) error
 	PeopleGetStudent(ctx context.Context, arg PeopleGetStudentParams) (PeopleGetStudentRow, error)
 	PeopleGetStudentForUpdate(ctx context.Context, arg PeopleGetStudentForUpdateParams) (Membership, error)
-	PeopleListStudentSchedules(ctx context.Context, arg PeopleListStudentSchedulesParams) ([]PeopleListStudentSchedulesRow, error)
 	// People: students of a gym (internal/people). Every query takes gym_id.
 	// Filters: status (NULL = all), name_like (NULL = no search; LIKE pattern, accent-insensitive by collation)
-	// or phone_like / phone_like2 (digit patterns on the E.164), schedule_id (NULL = all).
+	// or phone_like / phone_like2 (digit patterns on the E.164).
 	PeopleListStudents(ctx context.Context, arg PeopleListStudentsParams) ([]PeopleListStudentsRow, error)
 	// Phone change of a student with bookings: the bookings follow the new membership (and its user).
 	PeopleMoveBookings(ctx context.Context, arg PeopleMoveBookingsParams) error
-	PeopleScheduleIDsInGym(ctx context.Context, arg PeopleScheduleIDsInGymParams) ([]uint64, error)
 	PeopleSetMembershipUser(ctx context.Context, arg PeopleSetMembershipUserParams) error
 	PlatformGetGym(ctx context.Context, id uint64) (PlatformGetGymRow, error)
 	PlatformListAdmins(ctx context.Context) ([]PlatformListAdminsRow, error)
@@ -162,7 +151,6 @@ type Querier interface {
 	// Platform owner: all gyms (internal/platform).
 	PlatformListGyms(ctx context.Context) ([]PlatformListGymsRow, error)
 	PlatformUpdateGym(ctx context.Context, arg PlatformUpdateGymParams) error
-	PublishSchedule(ctx context.Context, arg PublishScheduleParams) error
 	// "Reenviar link": older unused invite links of the user stop working.
 	RevokeUnusedInvites(ctx context.Context, arg RevokeUnusedInvitesParams) error
 	SetGymStatus(ctx context.Context, arg SetGymStatusParams) error
