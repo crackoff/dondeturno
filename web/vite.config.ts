@@ -14,7 +14,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'script',
+      // Registered from src/app/pwa.ts, which also reloads open tabs when a new deploy takes over.
+      injectRegister: false,
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'DondeTurno',
@@ -36,6 +37,9 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
+        // A new deploy takes over at once instead of waiting until every tab is closed.
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
     useMock ? mockApi() : null,
