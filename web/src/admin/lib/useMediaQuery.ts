@@ -16,7 +16,7 @@ export function useMediaQuery(query: string, fallback = true): boolean {
   return useSyncExternalStore(subscribe, get, () => fallback)
 }
 
-/** Tailwind `md` and up: sidebar layout with side panels; below it, phone layout with sheets. */
+/** Tailwind `md` and up: sidebar layout with centered popups; below it, phone layout with bottom sheets. */
 export function useIsDesktop(): boolean {
   return useMediaQuery('(min-width: 768px)')
 }

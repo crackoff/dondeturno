@@ -6,9 +6,8 @@ import type { Membership } from '@/api/types'
 import { adminT as t } from '@/i18n/admin'
 import { cx } from '@/lib/cx'
 import { findStaffMembership } from '@/lib/session'
-import { Alert, Button, Dialog, IconButton, IconClose, Spinner } from '@/ui'
+import { Alert, Button, Dialog, Spinner } from '@/ui'
 import type { AdminErrorInfo } from './lib/errors'
-import { useIsDesktop } from './lib/useMediaQuery'
 
 /** Staff membership of the gym in the URL (the route guard already checked it exists). */
 export function useAdminMembership(): Membership | undefined {
@@ -41,28 +40,6 @@ export function roleLabel(m: Pick<Membership, 'role'>, short = false): string {
   return t(short ? 'role.teacherShort' : 'role.teacher')
 }
 
-/** Main area + side panel, wrapping like the artboards (panel goes below when there is no room). */
-export function SplitLayout({ main, side }: { main: ReactNode; side?: ReactNode }): ReactElement {
-  return (
-    <div className="flex flex-wrap items-start gap-5">
-      <div className="min-w-0 flex-[999_1_600px]">{main}</div>
-      {side}
-    </div>
-  )
-}
-
-export interface SidePanelProps {
-  open: boolean
-  onClose: () => void
-  title: string
-  /** Small line under the title (activity · day). */
-  subtitle?: ReactNode
-  /** Accessible name of the panel. */
-  label?: string
-  children: ReactNode
-  footer?: ReactNode
-}
-
 export interface FormDialogProps {
   onClose: () => void
   title: string
@@ -73,7 +50,7 @@ export interface FormDialogProps {
 }
 
 /**
- * Create/edit form as a popup: a centered modal on desktop, a bottom sheet on phones.
+ * Every create/edit form of the admin is this popup: a centered modal on desktop, a bottom sheet on phones.
  * Focus stays inside; Escape, the close button or a tap outside close it.
  */
 export function FormDialog({ onClose, title, subtitle, children, footer }: FormDialogProps): ReactElement {
@@ -93,40 +70,6 @@ export function FormDialog({ onClose, title, subtitle, children, footer }: FormD
     >
       {children}
     </Dialog>
-  )
-}
-
-/**
- * Edit/create form: a side panel next to the list on desktop (as in the artboards),
- * a bottom sheet on phones.
- */
-export function SidePanel({ open, onClose, title, subtitle, label, children, footer }: SidePanelProps): ReactElement | null {
-  const desktop = useIsDesktop()
-  if (!open) return null
-  if (!desktop) {
-    return (
-      <FormDialog onClose={onClose} title={title} subtitle={subtitle} footer={footer}>
-        {children}
-      </FormDialog>
-    )
-  }
-  return (
-    <aside
-      aria-label={label ?? title}
-      className="box-border flex flex-[1_1_320px] flex-col gap-4 rounded-2xl border border-bd bg-sf px-5 pt-[18px] pb-5 md:sticky md:top-7"
-    >
-      <div className="flex items-center gap-2.5">
-        <div className="min-w-0 flex-1">
-          <h2 className="m-0 text-lg font-semibold">{title}</h2>
-          {subtitle && <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-tx3">{subtitle}</div>}
-        </div>
-        <IconButton label={t('close')} onClick={onClose} className="-my-2 -mr-2">
-          <IconClose size={18} />
-        </IconButton>
-      </div>
-      {children}
-      {footer && <div className="flex gap-2.5 pt-1">{footer}</div>}
-    </aside>
   )
 }
 
