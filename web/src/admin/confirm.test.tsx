@@ -7,13 +7,21 @@ import { useConfirmFlow, type ConfirmFlow, type ConfirmRequest } from './confirm
 
 function Harness({ onFlow }: { onFlow: (f: ConfirmFlow) => void }): ReactElement {
   const flow = useConfirmFlow()
-  useEffect(() => onFlow(flow))
+  useEffect(() => {
+    onFlow(flow)
+  })
   return <>{flow.dialog}</>
 }
 
 function setup(): { flow: () => ConfirmFlow } {
   let current: ConfirmFlow | undefined
-  render(<Harness onFlow={(f) => (current = f)} />)
+  render(
+    <Harness
+      onFlow={(f) => {
+        current = f
+      }}
+    />,
+  )
   return {
     flow: () => {
       if (!current) throw new Error('no flow')
