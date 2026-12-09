@@ -1,5 +1,5 @@
 // Popups over popups (a confirmation over the class form): Escape closes only the top one, Tab stays inside it.
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
@@ -25,15 +25,15 @@ describe('stacked dialogs', () => {
     const user = userEvent.setup()
     render(<Stack />)
     await user.click(screen.getByRole('button', { name: 'Eliminar' }))
-    expect(screen.getByRole('dialog', { name: 'Eliminar clase' })).toBeInTheDocument()
+    const top = within(screen.getByRole('dialog', { name: 'Eliminar clase' }))
 
-    expect(screen.getByRole('button', { name: 'Cerrar confirmación' })).toHaveFocus()
+    expect(top.getByRole('button', { name: 'Cerrar confirmación' })).toHaveFocus()
     await user.tab()
-    expect(screen.getByRole('button', { name: 'Sí, eliminar' })).toHaveFocus()
+    expect(top.getByRole('button', { name: 'Sí, eliminar' })).toHaveFocus()
     await user.tab()
-    expect(screen.getByRole('button', { name: 'Cerrar confirmación' })).toHaveFocus()
+    expect(top.getByRole('button', { name: 'Cerrar confirmación' })).toHaveFocus()
     await user.tab({ shift: true })
-    expect(screen.getByRole('button', { name: 'Sí, eliminar' })).toHaveFocus()
+    expect(top.getByRole('button', { name: 'Sí, eliminar' })).toHaveFocus()
 
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'Eliminar clase' })).not.toBeInTheDocument()
