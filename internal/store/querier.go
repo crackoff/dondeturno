@@ -19,6 +19,10 @@ type Querier interface {
 	CountBooked(ctx context.Context, arg CountBookedParams) (int64, error)
 	CountBookedBySessions(ctx context.Context, arg CountBookedBySessionsParams) ([]CountBookedBySessionsRow, error)
 	CountMembershipsForUser(ctx context.Context, userID uint64) (int64, error)
+	// Messages queued or sent to a phone since a time (failed ones never reached it). Daily cap.
+	CountRecentSMSForPhone(ctx context.Context, arg CountRecentSMSForPhoneParams) (int64, error)
+	// Messages delivered to a phone since a time. Daily cap, checked again right before sending.
+	CountSentSMSForPhone(ctx context.Context, arg CountSentSMSForPhoneParams) (int64, error)
 	// Any status: a session with booking history is cancelled instead of deleted.
 	CountSessionBookingRows(ctx context.Context, arg CountSessionBookingRowsParams) (int64, error)
 	CountStudentsBySchedule(ctx context.Context, gymID uint64) ([]CountStudentsByScheduleRow, error)

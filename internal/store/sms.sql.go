@@ -58,18 +58,60 @@ func (q *Queries) ClaimDueSMS(ctx context.Context, arg ClaimDueSMSParams) ([]Sms
 	return items, nil
 }
 
+const countRecentSMSForPhone = `-- name: CountRecentSMSForPhone :one
+SELECT COUNT(*) FROM sms_outbox
+WHERE phone_e164 = ? AND created_at > ? AND status <> 'failed'
+`
+
+type CountRecentSMSForPhoneParams struct {
+	PhoneE164 string
+	Since     time.Time
+}
+
+// Messages queued or sent to a phone since a time (failed ones never reached it). Daily cap.
+func (q *Queries) CountRecentSMSForPhone(ctx context.Context, arg CountRecentSMSForPhoneParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRecentSMSForPhone, arg.PhoneE164, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countSentSMSForPhone = `-- name: CountSentSMSForPhone :one
+SELECT COUNT(*) FROM sms_outbox
+WHERE phone_e164 = ? AND status = 'sent' AND sent_at > ?
+`
+
+type CountSentSMSForPhoneParams struct {
+	PhoneE164 string
+	Since     sql.NullTime
+}
+
+// Messages delivered to a phone since a time. Daily cap, checked again right before sending.
+func (q *Queries) CountSentSMSForPhone(ctx context.Context, arg CountSentSMSForPhoneParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSentSMSForPhone, arg.PhoneE164, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const enqueueSMS = `-- name: EnqueueSMS :execlastid
-INSERT INTO sms_outbox (phone_e164, body, next_attempt_at) VALUES (?, ?, ?)
+INSERT INTO sms_outbox (phone_e164, body, next_attempt_at, created_at) VALUES (?, ?, ?, ?)
 `
 
 type EnqueueSMSParams struct {
 	PhoneE164     string
 	Body          string
 	NextAttemptAt time.Time
+	CreatedAt     time.Time
 }
 
 func (q *Queries) EnqueueSMS(ctx context.Context, arg EnqueueSMSParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, enqueueSMS, arg.PhoneE164, arg.Body, arg.NextAttemptAt)
+	result, err := q.db.ExecContext(ctx, enqueueSMS,
+		arg.PhoneE164,
+		arg.Body,
+		arg.NextAttemptAt,
+		arg.CreatedAt,
+	)
 	if err != nil {
 		return 0, err
 	}

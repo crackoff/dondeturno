@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"dondeturno/internal/alert"
+	"dondeturno/internal/apperr"
 	"dondeturno/internal/store"
 )
 
@@ -16,6 +18,14 @@ const MaxAttempts = 5
 
 // lease hides a claimed row from other workers while it is being sent.
 const lease = 2 * time.Minute
+
+// MaxPerPhonePerDay caps the messages one phone gets in any rolling 24 hours.
+const MaxPerPhonePerDay = 10
+
+const day = 24 * time.Hour
+
+// ErrDailyLimit is returned by Enqueue when the phone already reached MaxPerPhonePerDay.
+var ErrDailyLimit = apperr.New(http.StatusTooManyRequests, "rate_limited", "too many SMS to this phone today, try again tomorrow")
 
 // Backoff before attempt n+1 after n failed attempts.
 func Backoff(attempts int) time.Duration {
@@ -32,9 +42,16 @@ func Backoff(attempts int) time.Duration {
 }
 
 // Enqueue stores a message in the outbox. Call it inside the transaction that creates the token,
-// so the SMS goes out only if the change commits.
+// so the SMS goes out only if the change commits. Returns ErrDailyLimit past MaxPerPhonePerDay.
 func Enqueue(ctx context.Context, q *store.Queries, toE164, body string, now time.Time) error {
-	_, err := q.EnqueueSMS(ctx, store.EnqueueSMSParams{PhoneE164: toE164, Body: body, NextAttemptAt: now})
+	n, err := q.CountRecentSMSForPhone(ctx, store.CountRecentSMSForPhoneParams{PhoneE164: toE164, Since: now.Add(-day)})
+	if err != nil {
+		return err
+	}
+	if n >= MaxPerPhonePerDay {
+		return ErrDailyLimit
+	}
+	_, err = q.EnqueueSMS(ctx, store.EnqueueSMSParams{PhoneE164: toE164, Body: body, NextAttemptAt: now, CreatedAt: now})
 	return err
 }
 
@@ -86,6 +103,20 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	qs := store.New(w.DB)
 	for _, r := range rows {
 		attempts := int(r.Attempts) + 1
+		// Hard cap: Enqueue already refuses, this catches concurrent enqueues.
+		sent, err := qs.CountSentSMSForPhone(ctx, store.CountSentSMSForPhoneParams{
+			PhoneE164: r.PhoneE164, Since: sql.NullTime{Time: w.now().Add(-day), Valid: true},
+		})
+		if err != nil {
+			return len(rows), err
+		}
+		if sent >= MaxPerPhonePerDay {
+			if err := qs.MarkSMSFailed(ctx, store.MarkSMSFailedParams{Error: nullStr("daily limit per phone reached"), ID: r.ID}); err != nil {
+				return len(rows), err
+			}
+			w.Logger.Warn("sms dropped: daily limit", "outbox_id", r.ID, "phone", maskPhone(r.PhoneE164))
+			continue
+		}
 		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		id, sendErr := w.Sender.Send(sendCtx, r.PhoneE164, r.Body)
 		cancel()

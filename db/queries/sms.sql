@@ -1,5 +1,15 @@
 -- name: EnqueueSMS :execlastid
-INSERT INTO sms_outbox (phone_e164, body, next_attempt_at) VALUES (?, ?, ?);
+INSERT INTO sms_outbox (phone_e164, body, next_attempt_at, created_at) VALUES (?, ?, ?, ?);
+
+-- name: CountRecentSMSForPhone :one
+-- Messages queued or sent to a phone since a time (failed ones never reached it). Daily cap.
+SELECT COUNT(*) FROM sms_outbox
+WHERE phone_e164 = sqlc.arg(phone_e164) AND created_at > sqlc.arg(since) AND status <> 'failed';
+
+-- name: CountSentSMSForPhone :one
+-- Messages delivered to a phone since a time. Daily cap, checked again right before sending.
+SELECT COUNT(*) FROM sms_outbox
+WHERE phone_e164 = sqlc.arg(phone_e164) AND status = 'sent' AND sent_at > sqlc.arg(since);
 
 -- name: ClaimDueSMS :many
 SELECT * FROM sms_outbox

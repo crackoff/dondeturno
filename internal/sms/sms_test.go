@@ -49,7 +49,7 @@ func TestOutboxWorker(t *testing.T) {
 	clock := now
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	enqueue := func(to string) uint64 {
-		id, err := q.EnqueueSMS(ctx, store.EnqueueSMSParams{PhoneE164: to, Body: "hola", NextAttemptAt: now})
+		id, err := q.EnqueueSMS(ctx, store.EnqueueSMSParams{PhoneE164: to, Body: "hola", NextAttemptAt: now, CreatedAt: now})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,6 +112,67 @@ func TestOutboxWorker(t *testing.T) {
 	}
 	if r := get(id); r.Status != store.SmsOutboxStatusFailed || r.Attempts != 1 {
 		t.Fatalf("permanent row %+v", r)
+	}
+}
+
+func TestDailyLimit(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	q := store.New(db)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	const phone, other = "+59899000201", "+59899000202"
+
+	// Enqueue: the 11th message in 24 hours is refused; other phones are not affected.
+	for i := range sms.MaxPerPhonePerDay {
+		if err := sms.Enqueue(ctx, q, phone, "hola", now.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatalf("enqueue %d: %v", i+1, err)
+		}
+	}
+	if err := sms.Enqueue(ctx, q, phone, "hola", now.Add(time.Hour)); !errors.Is(err, sms.ErrDailyLimit) {
+		t.Fatalf("11th enqueue: %v", err)
+	}
+	if err := sms.Enqueue(ctx, q, other, "hola", now.Add(time.Hour)); err != nil {
+		t.Fatalf("other phone: %v", err)
+	}
+	// 24 hours after the first message, one slot is free again.
+	if err := sms.Enqueue(ctx, q, phone, "hola", now.Add(24*time.Hour)); err != nil {
+		t.Fatalf("after window: %v", err)
+	}
+
+	// Worker: rows that slipped past Enqueue are not sent once 10 went out in 24 hours.
+	for range 2 {
+		if _, err := q.EnqueueSMS(ctx, store.EnqueueSMSParams{PhoneE164: phone, Body: "extra", NextAttemptAt: now, CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &fakeSender{}
+	clock := now.Add(time.Hour)
+	w := &sms.Worker{DB: db, Sender: f, Logger: log, Batch: 50, Now: func() time.Time { return clock }}
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	toPhone := 0
+	for _, s := range f.sent {
+		if s[:len(phone)] == phone {
+			toPhone++
+		}
+	}
+	if toPhone != sms.MaxPerPhonePerDay {
+		t.Fatalf("sent to phone %d, want %d", toPhone, sms.MaxPerPhonePerDay)
+	}
+	rows, err := q.ListSMSForPhone(ctx, phone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := 0
+	for _, r := range rows {
+		if r.Status == store.SmsOutboxStatusFailed {
+			failed++
+		}
+	}
+	if failed != 2 { // the two extras; the row queued 24 hours later is not due yet
+		t.Fatalf("failed %d of %d", failed, len(rows))
 	}
 }
 
