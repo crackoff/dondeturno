@@ -10,7 +10,7 @@ import { adminRoutes } from '@/admin/routes'
 import { authRoutes } from '@/auth/routes'
 import { platformRoutes } from '@/platform/routes'
 import { studentRoutes } from '@/student/routes'
-import { PendingScreen } from '@/ui'
+import { pageScrollerSelector, PendingScreen } from '@/ui'
 import { authedRoute, rootRoute } from './root'
 import { ErrorScreen } from './screens'
 
@@ -30,6 +30,8 @@ export function createAppRouter(queryClient: QueryClient) {
     defaultPendingMs: 300,
     defaultErrorComponent: ErrorScreen,
     scrollRestoration: true,
+    // Pages with a glass nav scroll inside this element, not the window (see PageScroller).
+    scrollToTopSelectors: [pageScrollerSelector],
   })
 }
 
