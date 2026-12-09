@@ -233,8 +233,8 @@ func originOf(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// Alert5xx alerts on 5xx spikes (10 server errors within 5 minutes; 501 not_implemented ignored).
-// The notifier throttles repeated alerts.
+// Alert5xx logs an ALERT on 5xx spikes (10 server errors within 5 minutes; 501 not_implemented ignored).
+// Each 5xx is also logged on its own by Logging.
 func Alert5xx(n alert.Notifier) Middleware {
 	spike := alert.NewSpike(10, 5*time.Minute)
 	return func(next http.Handler) http.Handler {

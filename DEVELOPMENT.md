@@ -26,7 +26,7 @@ codegen tools are `tool` entries in `go.mod`, run with `go tool`; the database i
 ## Run locally
 
 ```bash
-ssh -f -N -L 3307:127.0.0.1:3306 vultr        # tunnel, if nothing listens on 3307 (nc -z 127.0.0.1 3307)
+scripts/tunnel.sh --bg                        # dev DB tunnel on 127.0.0.1:3307 (no-op if already up)
 set -a; . ./.env.dev; set +a                  # DT_* settings (mode 600, keep out of git)
 go run ./cmd/dondeturno seed                  # migrate + demo data (idempotent)
 go run ./cmd/dondeturno                       # API + SPA on :8080, health on 127.0.0.1:8081

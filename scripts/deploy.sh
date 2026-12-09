@@ -12,7 +12,7 @@
 # 4. wait for /readyz; if it fails, put dondeturno.prev back and restart
 #
 # Builds nothing locally. Needs gh (logged in) and scripts/server-setup.sh done once.
-# SSH host: vultr (override with DT_SSH_HOST).
+# SSH host: dondeturno (override with DT_SSH_HOST).
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 

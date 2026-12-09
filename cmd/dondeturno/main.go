@@ -175,12 +175,7 @@ func serve(ctx context.Context, cfg config.Config, db *sql.DB, log *slog.Logger)
 	}
 	migrated.Store(true)
 
-	notifier := alert.FromConfig(cfg, log)
-	defer func() {
-		cctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		notifier.Close(cctx)
-	}()
+	notifier := alert.Log{Logger: log}
 	sender := newSender(cfg, log)
 	authSvc := &auth.Service{DB: db, Config: cfg, Limiter: auth.NewLimiter()}
 	runner := jobs.NewRunner(jobs.Deps{Config: cfg, DB: db, Logger: log, SMS: sender, Alert: notifier})

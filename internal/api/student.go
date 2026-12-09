@@ -4,7 +4,6 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -151,7 +150,7 @@ func (s *Server) GetCalendar(ctx context.Context, req GetCalendarRequestObject) 
 func (s *Server) BookSession(ctx context.Context, req BookSessionRequestObject) (BookSessionResponseObject, error) {
 	a, u := auth.MustGym(ctx), auth.MustUser(ctx)
 	st := booking.Student{GymID: a.GymID(), MembershipID: a.MembershipID(), UserID: u.ID}
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		_, err := booking.Book(ctx, q, st, uint64(req.Id), s.now())
 		return err
 	})
@@ -169,7 +168,7 @@ func (s *Server) BookSession(ctx context.Context, req BookSessionRequestObject) 
 func (s *Server) CancelBooking(ctx context.Context, req CancelBookingRequestObject) (CancelBookingResponseObject, error) {
 	a, u := auth.MustGym(ctx), auth.MustUser(ctx)
 	st := booking.Student{GymID: a.GymID(), MembershipID: a.MembershipID(), UserID: u.ID}
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		return booking.Cancel(ctx, q, st, uint64(req.Id), s.now())
 	})
 	if err != nil {

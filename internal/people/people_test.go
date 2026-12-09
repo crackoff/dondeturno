@@ -290,7 +290,6 @@ func TestHold(t *testing.T) {
 	path := fmt.Sprintf("%s/students/%d", f.base, m.ID)
 
 	var st api.Student
-	env.Do("GET", f.base+"/students?q=carla", nil, f.admin).Expect(t, 200)
 	env.Do("POST", path+"/hold", nil, f.admin).Expect(t, 200).JSON(t, &st)
 	if st.Status != "hold" || st.HoldSince == nil || st.UpcomingBookings != 2 {
 		t.Fatalf("hold keep: %+v", st)
@@ -402,7 +401,6 @@ func TestUpdateStudentAndSchedules(t *testing.T) {
 	if n := count(t, env.DB, `SELECT COUNT(*) FROM bookings WHERE id = ? AND membership_id = ? AND user_id = ?`, b, st.Id, st.UserId); n != 1 {
 		t.Fatal("booking not moved")
 	}
-	env.Do("GET", fmt.Sprintf("%s/students?q=%s", f.base, "Gabi"), nil, f.admin).Expect(t, 200)
 	env.Do("PATCH", fmt.Sprintf("%s/students/%d", f.base, m2.ID), map[string]any{"full_name": "x"}, f.admin).ExpectError(t, 404, "student_not_found")
 
 	// Phone of another student of the gym → 409.
@@ -447,16 +445,16 @@ func TestStaff(t *testing.T) {
 	env.Do("DELETE", p, nil, pablo).ExpectError(t, 409, "last_admin")
 	env.Do("DELETE", adminPath, nil, pablo).Expect(t, 204)
 	env.Do("DELETE", adminPath, nil, pablo).ExpectError(t, 404, "staff_not_found")
-	if n := count(t, env.DB, `SELECT COUNT(*) FROM audit_log WHERE gym_id = ? AND action LIKE 'staff.%'`, f.gym.ID); n != 4 {
+	if n := count(t, env.DB, `SELECT COUNT(*) FROM audit_log WHERE gym_id = ? AND action LIKE 'staff.%'`, f.gym.ID); n != 5 { // rename, create, promote, demote, delete
 		t.Fatalf("audit %d", n)
 	}
 	// A student id is not staff.
 	st, _ := f.student(t, "Ana Torres")
 	env.Do("PATCH", fmt.Sprintf("%s/staff/%d", f.base, st.ID), map[string]any{"role": "admin"}, pablo).ExpectError(t, 404, "staff_not_found")
-	// A student of the gym can also become staff.
-	var stu api.Student
-	env.Do("GET", f.base+"/students?q=ana", nil, pablo).Expect(t, 200)
-	_ = stu
+	// A student of the gym can also become staff (one membership per role).
+	_, stNat := f.student(t, "Bruno Díaz")
+	env.Do("POST", f.base+"/staff", map[string]any{"full_name": "Bruno Díaz", "phone": phone(stNat), "role": "teacher"}, pablo).Expect(t, 201)
+	_ = st
 }
 
 // Cross-tenant: every admin endpoint of this package answers 404 for another gym or its rows.

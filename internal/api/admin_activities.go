@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"dondeturno/internal/auth"
-	"dondeturno/internal/database"
+	"dondeturno/internal/booking"
 	"dondeturno/internal/schedule"
 	"dondeturno/internal/store"
 )
@@ -117,7 +117,7 @@ func (s *Server) CreateActivity(ctx context.Context, req CreateActivityRequestOb
 func (s *Server) UpdateActivity(ctx context.Context, req UpdateActivityRequestObject) (UpdateActivityResponseObject, error) {
 	a := auth.MustGym(ctx)
 	b := req.Body
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		act, err := q.GetActivityForUpdate(ctx, store.GetActivityForUpdateParams{GymID: a.GymID(), ID: uint64(req.Id)})
 		if errors.Is(err, sql.ErrNoRows) {
 			return schedule.ErrActivityNotFound
@@ -159,7 +159,7 @@ func (s *Server) UpdateActivity(ctx context.Context, req UpdateActivityRequestOb
 func (s *Server) DeleteActivity(ctx context.Context, req DeleteActivityRequestObject) (DeleteActivityResponseObject, error) {
 	a := auth.MustGym(ctx)
 	confirm := req.Params.Confirm != nil && *req.Params.Confirm
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		_, err := schedule.DeleteActivity(ctx, q, a.Gym, uint64(req.Id), confirm, actorID(ctx), s.now())
 		return err
 	})

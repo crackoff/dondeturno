@@ -74,7 +74,7 @@ const ExpandHour = 3
 
 // ExpandDue is the daily job: for every template of an active gym whose window moved since its last expansion,
 // it expands once it is ExpandHour or later in the gym's timezone (templates never expanded go at once).
-// Each template runs in its own transaction, under its row lock. Returns the sessions created.
+// Each template runs in its own transaction, under its schedule and template row locks. Returns the sessions created.
 func ExpandDue(ctx context.Context, db *sql.DB, inTx func(ctx context.Context, fn func(q *store.Queries) error) error, now time.Time) (int, error) {
 	rows, err := store.New(db).ListExpansionTemplates(ctx)
 	if err != nil {
@@ -96,24 +96,22 @@ func ExpandDue(ctx context.Context, db *sql.DB, inTx func(ctx context.Context, f
 				continue
 			}
 		}
+		var n int
 		err = inTx(ctx, func(q *store.Queries) error {
-			tpl, err := q.GetTemplateForUpdate(ctx, store.GetTemplateForUpdateParams{GymID: r.GymID, ID: r.ID})
-			if errors.Is(err, sql.ErrNoRows) {
+			tpl, sch, err := LockTemplate(ctx, q, r.GymID, r.ID)
+			if errors.Is(err, ErrTemplateNotFound) || errors.Is(err, sql.ErrNoRows) {
 				return nil // deleted meanwhile
 			}
 			if err != nil {
 				return err
 			}
-			sch, err := q.GetSchedule(ctx, store.GetScheduleParams{GymID: tpl.GymID, ID: tpl.ScheduleID})
-			if err != nil {
-				return err
-			}
-			n, err := Expand(ctx, q, tpl, sch, loc, now)
-			total += n
+			n, err = Expand(ctx, q, tpl, sch, loc, now)
 			return err
 		})
 		if err != nil {
 			errs = append(errs, err)
+		} else {
+			total += n
 		}
 	}
 	return total, errors.Join(errs...)

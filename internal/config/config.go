@@ -33,8 +33,6 @@ type Config struct {
 	R2MediaBucket       string
 	R2BackupBucket      string
 	MediaURL            string // e.g. https://media.dondeturno.app, no trailing slash
-	AlertTelegramToken  string
-	AlertTelegramChat   string
 	BackupDir           string // default /srv/dondeturno/backups in production, ./backups otherwise
 	LogLevel            string // debug|info|warn|error, default info
 	DisableJobs         bool   // DT_DISABLE_JOBS=1: do not start background jobs (tests, one-off runs)
@@ -76,26 +74,24 @@ func Load(get func(string) string) (Config, error) {
 		return d
 	}
 	c := Config{
-		Env:                def("DT_ENV", "development"),
-		Listen:             def("DT_LISTEN", ":8080"),
-		HealthListen:       def("DT_HEALTH_LISTEN", "127.0.0.1:8081"),
-		TLSCert:            get("DT_TLS_CERT"),
-		TLSKey:             get("DT_TLS_KEY"),
-		TLSClientCA:        get("DT_TLS_CLIENT_CA"),
-		DBDSN:              get("DT_DB_DSN"),
-		TwilioAccountSID:   get("DT_TWILIO_ACCOUNT_SID"),
-		TwilioAuthToken:    get("DT_TWILIO_AUTH_TOKEN"),
-		TwilioFrom:         get("DT_TWILIO_FROM"),
-		TwilioAPIBase:      def("DT_TWILIO_API_BASE", "https://api.twilio.com"),
-		R2AccountID:        get("DT_R2_ACCOUNT_ID"),
-		R2AccessKeyID:      get("DT_R2_ACCESS_KEY_ID"),
-		R2SecretAccessKey:  get("DT_R2_SECRET_ACCESS_KEY"),
-		R2MediaBucket:      get("DT_R2_MEDIA_BUCKET"),
-		R2BackupBucket:     get("DT_R2_BACKUP_BUCKET"),
-		AlertTelegramToken: get("DT_ALERT_TELEGRAM_TOKEN"),
-		AlertTelegramChat:  get("DT_ALERT_TELEGRAM_CHAT"),
-		LogLevel:           def("DT_LOG_LEVEL", "info"),
-		DisableJobs:        get("DT_DISABLE_JOBS") == "1" || get("DT_DISABLE_JOBS") == "true",
+		Env:               def("DT_ENV", "development"),
+		Listen:            def("DT_LISTEN", ":8080"),
+		HealthListen:      def("DT_HEALTH_LISTEN", "127.0.0.1:8081"),
+		TLSCert:           get("DT_TLS_CERT"),
+		TLSKey:            get("DT_TLS_KEY"),
+		TLSClientCA:       get("DT_TLS_CLIENT_CA"),
+		DBDSN:             get("DT_DB_DSN"),
+		TwilioAccountSID:  get("DT_TWILIO_ACCOUNT_SID"),
+		TwilioAuthToken:   get("DT_TWILIO_AUTH_TOKEN"),
+		TwilioFrom:        get("DT_TWILIO_FROM"),
+		TwilioAPIBase:     def("DT_TWILIO_API_BASE", "https://api.twilio.com"),
+		R2AccountID:       get("DT_R2_ACCOUNT_ID"),
+		R2AccessKeyID:     get("DT_R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey: get("DT_R2_SECRET_ACCESS_KEY"),
+		R2MediaBucket:     get("DT_R2_MEDIA_BUCKET"),
+		R2BackupBucket:    get("DT_R2_BACKUP_BUCKET"),
+		LogLevel:          def("DT_LOG_LEVEL", "info"),
+		DisableJobs:       get("DT_DISABLE_JOBS") == "1" || get("DT_DISABLE_JOBS") == "true",
 	}
 	if c.Env != "development" && c.Env != "production" {
 		return c, fmt.Errorf("DT_ENV must be development or production, got %q", c.Env)

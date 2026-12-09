@@ -1,6 +1,6 @@
 # deploy/ — operator reference
 
-Server files for DondeTurno on `ssh vultr`. The step-by-step setup guide is `docs/SETUP.md`; the design is `docs/ARCHITECTURE.md` §12–15.
+Server files for DondeTurno on the server. The step-by-step setup guide is `docs/SETUP.md`; the design is `docs/ARCHITECTURE.md` §12–15.
 
 ## Files
 
@@ -16,7 +16,7 @@ Origin certificate and key (from Cloudflare, never in the repo) go to `/srv/dond
 
 ## Scripts
 
-All run on the Mac and use the SSH host `vultr` (override: `DT_SSH_HOST=…`).
+All run on the Mac and use the SSH host `dondeturno` (override: `DT_SSH_HOST=…`).
 
 | Script | Does |
 |---|---|
@@ -57,8 +57,8 @@ GitHub Actions, `.github/workflows/ci.yml`, on every push and pull request:
 ## Manual equivalents
 
 ```bash
-ssh vultr systemctl status dondeturno
-ssh vultr systemctl list-timers dondeturno-backup.timer
-ssh vultr systemctl start dondeturno-backup.service    # backup now
-ssh vultr ls -l /srv/dondeturno/backups
+ssh dondeturno systemctl status dondeturno
+ssh dondeturno systemctl list-timers dondeturno-backup.timer
+ssh dondeturno systemctl start dondeturno-backup.service    # backup now
+ssh dondeturno ls -l /srv/dondeturno/backups
 ```

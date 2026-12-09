@@ -11,7 +11,7 @@
 #   --yes      do not ask before changing the server
 #
 # Idempotent: safe to run again (e.g. to replace run.sh or the certificate).
-# Installs no packages. SSH host: vultr (override with DT_SSH_HOST).
+# Installs no packages. SSH host: dondeturno (override with DT_SSH_HOST).
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 

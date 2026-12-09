@@ -9,7 +9,7 @@ import (
 
 	"dondeturno/internal/apperr"
 	"dondeturno/internal/auth"
-	"dondeturno/internal/database"
+	"dondeturno/internal/booking"
 	"dondeturno/internal/schedule"
 	"dondeturno/internal/store"
 )
@@ -115,7 +115,7 @@ func (s *Server) UpdateSchedule(ctx context.Context, req UpdateScheduleRequestOb
 	}
 	confirm := req.Params.Confirm != nil && *req.Params.Confirm
 	var sch store.Schedule
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		var err error
 		sch, err = schedule.UpdateSchedule(ctx, q, a.Gym, uint64(req.Id), p, confirm, actorID(ctx), s.now())
 		return err
@@ -134,7 +134,7 @@ func (s *Server) UpdateSchedule(ctx context.Context, req UpdateScheduleRequestOb
 func (s *Server) DeleteSchedule(ctx context.Context, req DeleteScheduleRequestObject) (DeleteScheduleResponseObject, error) {
 	a := auth.MustGym(ctx)
 	confirm := req.Params.Confirm != nil && *req.Params.Confirm
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		return schedule.DeleteSchedule(ctx, q, a.Gym, uint64(req.Id), confirm, s.now())
 	})
 	if err != nil {
@@ -147,7 +147,7 @@ func (s *Server) DeleteSchedule(ctx context.Context, req DeleteScheduleRequestOb
 func (s *Server) PublishSchedule(ctx context.Context, req PublishScheduleRequestObject) (PublishScheduleResponseObject, error) {
 	a := auth.MustGym(ctx)
 	var sch store.Schedule
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		if _, err := q.GetScheduleForUpdate(ctx, store.GetScheduleForUpdateParams{GymID: a.GymID(), ID: uint64(req.Id)}); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return schedule.ErrScheduleNotFound

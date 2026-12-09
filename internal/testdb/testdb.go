@@ -2,7 +2,7 @@
 //
 // Each call creates dondeturno_test_<random>, migrates it and drops it afterwards, so sessions can run
 // tests in parallel. The DSN (no database) comes from DT_TEST_DSN, or from .env.dev at the repo root.
-// Tunnel:  ssh -f -N -L 3307:127.0.0.1:3306 vultr
+// Tunnel:  scripts/tunnel.sh --bg
 package testdb
 
 import (
@@ -84,7 +84,7 @@ func Open(ctx context.Context) (*sql.DB, func(), error) {
 	defer cancel()
 	if err := admin.PingContext(pctx); err != nil {
 		admin.Close()
-		return nil, nil, fmt.Errorf("test database not reachable (is the tunnel up? ssh -f -N -L 3307:127.0.0.1:3306 vultr): %w", err)
+		return nil, nil, fmt.Errorf("test database not reachable (is the tunnel up? scripts/tunnel.sh --bg): %w", err)
 	}
 	var b [6]byte
 	_, _ = rand.Read(b[:])

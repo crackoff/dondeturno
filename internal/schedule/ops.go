@@ -1,10 +1,12 @@
 package schedule
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"dondeturno/internal/apperr"
@@ -136,6 +138,24 @@ func parseStart(s string) (int, int, error) {
 	return h, m, nil
 }
 
+// Lock order everywhere: schedule → template → activity → user → session. Inserting sessions takes shared
+// locks on their schedule, template and activity rows, so whoever inserts must already hold the locks that
+// come before.
+
+// LockTemplate locks the template's schedule row, then the template row.
+func LockTemplate(ctx context.Context, q *store.Queries, gymID, id uint64) (store.SessionTemplate, store.Schedule, error) {
+	var sch store.Schedule
+	t, err := q.GetTemplate(ctx, store.GetTemplateParams{GymID: gymID, ID: id})
+	if err != nil {
+		return t, sch, notFound(err, ErrTemplateNotFound)
+	}
+	if sch, err = q.GetScheduleForUpdate(ctx, store.GetScheduleForUpdateParams{GymID: gymID, ID: t.ScheduleID}); err != nil {
+		return t, sch, err
+	}
+	t, err = q.GetTemplateForUpdate(ctx, store.GetTemplateForUpdateParams{GymID: gymID, ID: id})
+	return t, sch, notFound(err, ErrTemplateNotFound)
+}
+
 // ───────────────────────────── templates ─────────────────────────────
 
 // TemplateInput creates a weekly class.
@@ -208,11 +228,7 @@ func UpdateTemplate(ctx context.Context, q *store.Queries, gym store.Gym, id uin
 	if err != nil {
 		return store.SessionTemplate{}, err
 	}
-	tpl, err := q.GetTemplateForUpdate(ctx, store.GetTemplateForUpdateParams{GymID: gym.ID, ID: id})
-	if err != nil {
-		return tpl, notFound(err, ErrTemplateNotFound)
-	}
-	sch, err := q.GetSchedule(ctx, store.GetScheduleParams{GymID: gym.ID, ID: tpl.ScheduleID})
+	tpl, sch, err := LockTemplate(ctx, q, gym.ID, id)
 	if err != nil {
 		return tpl, err
 	}
@@ -353,9 +369,9 @@ func UpdateTemplate(ctx context.Context, q *store.Queries, gym store.Gym, id uin
 // DeleteTemplate deletes a weekly class: its future sessions go (with confirm when that cancels bookings),
 // past ones stay as history without the template.
 func DeleteTemplate(ctx context.Context, q *store.Queries, gym store.Gym, id uint64, confirm bool, actor uint64, now time.Time) error {
-	tpl, err := q.GetTemplateForUpdate(ctx, store.GetTemplateForUpdateParams{GymID: gym.ID, ID: id})
+	tpl, _, err := LockTemplate(ctx, q, gym.ID, id)
 	if err != nil {
-		return notFound(err, ErrTemplateNotFound)
+		return err
 	}
 	fut, err := q.ListTemplateFutureSessionsForUpdate(ctx, store.ListTemplateFutureSessionsForUpdateParams{GymID: gym.ID, TemplateID: nullID(tpl.ID), StartsAt: now})
 	if err != nil {
@@ -681,11 +697,38 @@ func DeleteSchedule(ctx context.Context, q *store.Queries, gym store.Gym, id uin
 // DeleteActivity removes the activity's templates and future sessions (confirm when that cancels bookings).
 // An activity that still has sessions (history) is archived instead of deleted. Returns true if archived.
 func DeleteActivity(ctx context.Context, q *store.Queries, gym store.Gym, id uint64, confirm bool, actor uint64, now time.Time) (bool, error) {
+	if _, err := q.GetActivity(ctx, store.GetActivityParams{GymID: gym.ID, ID: id}); err != nil {
+		return false, notFound(err, ErrActivityNotFound)
+	}
+	lockTemplates := func() ([]store.SessionTemplate, error) {
+		pre, err := q.ListActivityTemplates(ctx, store.ListActivityTemplatesParams{GymID: gym.ID, ActivityID: id})
+		if err != nil {
+			return nil, err
+		}
+		slices.SortFunc(pre, func(a, b store.SessionTemplate) int {
+			return cmp.Or(cmp.Compare(a.ScheduleID, b.ScheduleID), cmp.Compare(a.ID, b.ID))
+		})
+		var out []store.SessionTemplate
+		for _, t := range pre {
+			t, _, err := LockTemplate(ctx, q, gym.ID, t.ID)
+			if errors.Is(err, ErrTemplateNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, t)
+		}
+		return out, nil
+	}
+	if _, err := lockTemplates(); err != nil {
+		return false, err
+	}
 	act, err := q.GetActivityForUpdate(ctx, store.GetActivityForUpdateParams{GymID: gym.ID, ID: id})
 	if err != nil {
 		return false, notFound(err, ErrActivityNotFound)
 	}
-	tpls, err := q.ListActivityTemplates(ctx, store.ListActivityTemplatesParams{GymID: gym.ID, ActivityID: act.ID})
+	tpls, err := lockTemplates() // and any added meanwhile
 	if err != nil {
 		return false, err
 	}

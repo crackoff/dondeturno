@@ -10,7 +10,6 @@ import (
 
 	"dondeturno/internal/auth"
 	"dondeturno/internal/booking"
-	"dondeturno/internal/database"
 	"dondeturno/internal/schedule"
 	"dondeturno/internal/store"
 )
@@ -126,7 +125,7 @@ func (s *Server) CreateTemplate(ctx context.Context, req CreateTemplateRequestOb
 		in.ValidTo = &b.ValidTo.Time
 	}
 	var tpl store.SessionTemplate
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		var err error
 		tpl, err = schedule.CreateTemplate(ctx, q, a.Gym, in, s.now())
 		return err
@@ -158,7 +157,7 @@ func (s *Server) UpdateTemplate(ctx context.Context, req UpdateTemplateRequestOb
 	}
 	confirm := req.Params.Confirm != nil && *req.Params.Confirm
 	var tpl store.SessionTemplate
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		var err error
 		tpl, err = schedule.UpdateTemplate(ctx, q, a.Gym, uint64(req.Id), p, confirm, actorID(ctx), s.now())
 		return err
@@ -177,7 +176,7 @@ func (s *Server) UpdateTemplate(ctx context.Context, req UpdateTemplateRequestOb
 func (s *Server) DeleteTemplate(ctx context.Context, req DeleteTemplateRequestObject) (DeleteTemplateResponseObject, error) {
 	a := auth.MustGym(ctx)
 	confirm := req.Params.Confirm != nil && *req.Params.Confirm
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		return schedule.DeleteTemplate(ctx, q, a.Gym, uint64(req.Id), confirm, actorID(ctx), s.now())
 	})
 	if err != nil {
@@ -195,7 +194,7 @@ func (s *Server) CreateSession(ctx context.Context, req CreateSessionRequestObje
 		DurationMin: b.DurationMin, Capacity: b.Capacity,
 	}
 	var sess store.Session
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		var err error
 		sess, err = schedule.CreateOneTime(ctx, q, a.Gym, in, s.now())
 		return err
@@ -223,7 +222,7 @@ func (s *Server) UpdateSession(ctx context.Context, req UpdateSessionRequestObje
 		p.Date = &b.Date.Time
 	}
 	var sess store.Session
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		var err error
 		sess, err = schedule.UpdateSession(ctx, q, a.Gym, uint64(req.Id), p, s.now())
 		return err
@@ -242,7 +241,7 @@ func (s *Server) UpdateSession(ctx context.Context, req UpdateSessionRequestObje
 func (s *Server) DeleteSession(ctx context.Context, req DeleteSessionRequestObject) (DeleteSessionResponseObject, error) {
 	a := auth.MustGym(ctx)
 	confirm := req.Params.Confirm != nil && *req.Params.Confirm
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		return schedule.DeleteSession(ctx, q, a.Gym, uint64(req.Id), confirm, actorID(ctx), s.now())
 	})
 	if err != nil {
@@ -259,7 +258,7 @@ func (s *Server) CancelSession(ctx context.Context, req CancelSessionRequestObje
 		reason = *req.Body.Reason
 	}
 	var sess store.Session
-	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		var err error
 		sess, err = schedule.CancelSession(ctx, q, a.Gym, uint64(req.Id), reason, actorID(ctx), s.now())
 		return err

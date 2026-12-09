@@ -1,7 +1,7 @@
 # Shared helpers for scripts/*.sh. Sourced, not run.
-# Override the SSH host with DT_SSH_HOST (default: vultr).
+# Override the SSH host with DT_SSH_HOST (default: dondeturno).
 
-HOST=${DT_SSH_HOST:-vultr}
+HOST=${DT_SSH_HOST:-dondeturno}
 APP_DIR=/srv/dondeturno
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 

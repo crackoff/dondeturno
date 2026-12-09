@@ -2,9 +2,9 @@ package jobs
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
+	"dondeturno/internal/booking"
 	"dondeturno/internal/database"
 	"dondeturno/internal/schedule"
 	"dondeturno/internal/store"
@@ -19,7 +19,7 @@ func init() {
 			Every: 15 * time.Minute,
 			Run: func(ctx context.Context) error {
 				n, err := schedule.ExpandDue(ctx, d.DB, func(ctx context.Context, fn func(q *store.Queries) error) error {
-					return database.InTx(ctx, d.DB, func(_ *sql.Tx, q *store.Queries) error { return fn(q) })
+					return booking.InTx(ctx, d.DB, fn)
 				}, database.Now())
 				if n > 0 {
 					d.Logger.Info("sessions expanded", "created", n)

@@ -8,7 +8,7 @@ Keep secret files in one folder outside the repo, e.g. `~/secrets/dondeturno/`.
 
 Done: A `@` → server IPv4, proxied; Full (strict); Always Use HTTPS; Origin certificate (until 2041-12-05) from a CSR made locally — `~/secrets/dondeturno/origin.pem` + `origin-key.pem` (key never left the Mac); Authenticated Origin Pulls (Global); rate-limit rule "Login link requests"; cache rules "Static assets 1 year" and "API bypass".
 
-1. DNS → Records → Add: `A`, name `@`, IPv4 = server IP (Vultr → server → Overview), Proxy **on**.
+1. DNS → Records → Add: `A`, name `@`, IPv4 = server IP (from your hosting provider), Proxy **on**.
 2. SSL/TLS → Overview → **Full (strict)**.
 3. SSL/TLS → Edge Certificates → Always Use HTTPS: **On**.
 4. SSL/TLS → Origin Server → Create Certificate: RSA 2048, hostnames `dondeturno.app`, `*.dondeturno.app`, 15 years → save as `origin.pem` and `origin-key.pem` (the key is shown only once).
@@ -27,7 +27,7 @@ Done: R2 on; buckets `dondeturno-media` (custom domain `media.dondeturno.app`) a
 3. Create bucket `dondeturno-backups` (private) → Settings → Object lifecycle rules → delete after 30 days.
 4. R2 → Manage API tokens → Create: Object Read & Write, only these two buckets → copy **Account ID**, **Access Key ID**, **Secret Access Key**.
 
-## 3. Twilio
+## 3. Twilio — DONE 2026-12-08 (test SMS to UY/AR/BR after go-live)
 
 1. Sign up, then **upgrade** (add payment and balance). A trial account only sends to verified numbers.
 2. Messaging → Settings → Geo permissions: enable **Uruguay, Argentina, Brazil**.
@@ -37,9 +37,9 @@ Done: R2 on; buckets `dondeturno-media` (custom domain `media.dondeturno.app`) a
 6. Billing → set auto-recharge or a low-balance alert.
 7. Before launch: test one SMS each to a UY, an AR and a BR phone (delivery differs by country).
 
-## 4. Vultr
+## 4. Hosting provider firewall
 
-- Only if a Vultr Firewall Group is attached to the server: allow TCP 443 from anywhere. (ufw is handled by the setup script.)
+- Only if a provider-level firewall is attached to the server: allow TCP 443 from anywhere. (ufw is handled by the setup script.)
 
 ## 5. Fill `run.sh` — DONE 2026-12-08
 

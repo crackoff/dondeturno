@@ -111,14 +111,10 @@ func Rotate(dir string, keep int) error {
 	return errors.Join(errs...)
 }
 
-// Run makes one backup from the configuration; failures are alerted (Telegram when configured).
+// Run makes one backup from the configuration; a failure is logged as an ALERT (ERROR level) and returned
+// (non-zero exit, so the systemd unit shows as failed).
 func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
-	notifier := alert.FromConfig(cfg, log)
-	defer func() {
-		cctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		notifier.Close(cctx)
-	}()
+	notifier := alert.Log{Logger: log}
 	b := &Backup{Dir: cfg.BackupDir, Keep: Keep, Log: log, Dump: func(ctx context.Context, w io.Writer) error {
 		return MariaDBDump(ctx, cfg.DBDSN, w)
 	}}
@@ -131,7 +127,6 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	start := time.Now()
 	path, err := b.Run(ctx)
 	if err != nil {
-		log.Error("backup failed", "err", err)
 		notifier.Alert(ctx, "backup failed: "+err.Error())
 		return err
 	}

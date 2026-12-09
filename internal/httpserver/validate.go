@@ -26,10 +26,6 @@ func Validator(spec *openapi3.T, log *slog.Logger) (Middleware, error) {
 		AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
 		MultiError:         false,
 	}
-	noBodyOpts := &openapi3filter.Options{
-		AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
-		ExcludeRequestBody: true,
-	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			route, params, err := router.FindRoute(r)
@@ -41,10 +37,13 @@ func Validator(spec *openapi3.T, log *slog.Logger) (Middleware, error) {
 				apperr.Write(w, r, err, log)
 				return
 			}
-			in := &openapi3filter.RequestValidationInput{Request: r, PathParams: params, Route: route, Options: opts}
-			if route.Operation != nil && route.Operation.OperationID == "putMyPhoto" {
-				in.Options = noBodyOpts // binary multipart: the handler reads and checks it (size → photo_too_large)
+			if route.Operation != nil && strings.EqualFold(route.Operation.OperationID, "putMyPhoto") {
+				// Binary multipart, no parameters: the handler reads and checks it (size → photo_too_large).
+				// Validating would buffer the whole body (kin-openapi reads it for the security check).
+				next.ServeHTTP(w, r)
+				return
 			}
+			in := &openapi3filter.RequestValidationInput{Request: r, PathParams: params, Route: route, Options: opts}
 			if err := openapi3filter.ValidateRequest(context.WithoutCancel(r.Context()), in); err != nil {
 				apperr.Write(w, r, validationError(err), log)
 				return
