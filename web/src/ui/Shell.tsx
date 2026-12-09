@@ -65,6 +65,29 @@ export function GlassNavButton({ active, icon, label, count, className, type = '
   )
 }
 
+// ───────────── Page scroller for layouts with a glass nav ─────────────
+
+/** Selector of the page scroller, for the router's scroll-to-top on navigation. */
+export const pageScrollerSelector = '[data-page-scroller]'
+
+/**
+ * Full-screen scroll area for layouts with a fixed glass nav (student app, admin on phones). The page
+ * scrolls here instead of the document, so mobile browsers never collapse their toolbars. On a page only a
+ * little taller than the screen, Chrome on iOS hid and re-showed its bottom bar on every scroll, and the
+ * fixed nav jumped with it. `phonesOnly` keeps document scrolling from `md` up.
+ */
+export function PageScroller({ phonesOnly = false, className, children }: { phonesOnly?: boolean; className?: string; children: ReactNode }): ReactElement {
+  return (
+    <div
+      data-page-scroller=""
+      data-scroll-restoration-id="page"
+      className={cx(phonesOnly ? 'max-md:fixed max-md:inset-0 max-md:overflow-y-auto' : 'fixed inset-0 overflow-y-auto', className)}
+    >
+      {children}
+    </div>
+  )
+}
+
 // ───────────── Desktop: sidebar layout (admin, platform) ─────────────
 
 export interface AppShellProps {
@@ -85,8 +108,8 @@ export interface AppShellProps {
  * With `mobileNav`, phones get the admin-mobile layout instead (no sidebar, glass nav at the bottom).
  */
 export function AppShell({ sidebarHeader, sidebarNav, navLabel, sidebarFooter, mobileNav, children }: AppShellProps): ReactElement {
-  return (
-    <div className={cx('min-h-dvh', mobileNav ? 'md:flex' : 'flex flex-col md:flex-row')}>
+  const content = (
+    <>
       <aside
         className={cx(
           'box-border shrink-0 flex-col gap-6 border-bd bg-sf px-3.5 py-5',
@@ -109,8 +132,14 @@ export function AppShell({ sidebarHeader, sidebarNav, navLabel, sidebarFooter, m
       >
         {children}
       </main>
-      {mobileNav && <div className="md:hidden">{mobileNav}</div>}
-    </div>
+    </>
+  )
+  if (!mobileNav) return <div className="flex min-h-dvh flex-col md:flex-row">{content}</div>
+  return (
+    <PageScroller phonesOnly className="md:flex md:min-h-dvh">
+      {content}
+      <div className="md:hidden">{mobileNav}</div>
+    </PageScroller>
   )
 }
 

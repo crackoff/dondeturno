@@ -18,6 +18,8 @@ export {
   GlassNavItemContent,
   glassNavItemClass,
   PageHeader,
+  PageScroller,
+  pageScrollerSelector,
   SidebarPerson,
   sidebarItemClass,
 } from './Shell'

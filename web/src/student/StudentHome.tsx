@@ -11,7 +11,7 @@ import { dayKey, formatDayShort, formatTimeRange } from '@/i18n/format'
 import { useDocumentLang, useLocale } from '@/i18n/locale'
 import { useStudentT } from '@/i18n/student'
 import { defaultStudentMembership, findStudentMembership, rememberLastGym } from '@/lib/session'
-import { Alert, Avatar, Button, Dialog, GlassNav, GlassNavButton, IconCalendar, IconCalendarCheck, MessageScreen, toast } from '@/ui'
+import { Alert, Avatar, Button, Dialog, GlassNav, GlassNavButton, IconCalendar, IconCalendarCheck, MessageScreen, PageScroller, toast } from '@/ui'
 import { AccountMenu } from './AccountMenu'
 import { studentErrorText, studentKeys, useBooking, useCalendar, useMyBookings, usePhotoDelete, usePhotoUpload, type BookingVars } from './api'
 import { addDays, weekDays, weekStart, type DayKey } from './dates'
@@ -131,126 +131,128 @@ function StudentShell({ me, membership }: { me: Me; membership: Membership }): R
   }
 
   return (
-    <div className="relative mx-auto min-h-dvh max-w-[480px]">
-      <WeekHeader
-        gym={gym}
-        days={days}
-        selected={selected}
-        today={today}
-        busyDays={busyDays}
-        canGoBack={canGoBack}
-        onSelect={pickDay}
-        onPrev={() => goWeek(-1)}
-        onNext={() => goWeek(1)}
-      />
+    <PageScroller>
+      <div className="relative mx-auto max-w-[480px]">
+        <WeekHeader
+          gym={gym}
+          days={days}
+          selected={selected}
+          today={today}
+          busyDays={busyDays}
+          canGoBack={canGoBack}
+          onSelect={pickDay}
+          onPrev={() => goWeek(-1)}
+          onNext={() => goWeek(1)}
+        />
 
-      <main className="px-5 pt-[calc(128px+max(12px,env(safe-area-inset-top)))] pb-[calc(94px+max(22px,env(safe-area-inset-bottom)))]">
-        {membershipStatus === 'hold' && (
-          <Alert tone="warn" title={t('hold.title')} className="mt-3">
-            {t('hold.text')}
-          </Alert>
-        )}
-        {view === 'all' ? (
-          calendar.isPending ? (
-            <LoadingState label={t('calendar.loading')} />
-          ) : calendar.isError ? (
+        <main className="px-5 pt-[calc(128px+max(12px,env(safe-area-inset-top)))] pb-[calc(94px+max(22px,env(safe-area-inset-bottom)))]">
+          {membershipStatus === 'hold' && (
+            <Alert tone="warn" title={t('hold.title')} className="mt-3">
+              {t('hold.text')}
+            </Alert>
+          )}
+          {view === 'all' ? (
+            calendar.isPending ? (
+              <LoadingState label={t('calendar.loading')} />
+            ) : calendar.isError ? (
+              <ErrorState
+                text={t('calendar.error')}
+                detail={studentErrorText(calendar.error, locale)}
+                retryLabel={t('calendar.retry')}
+                onRetry={() => void calendar.refetch()}
+              />
+            ) : (
+              <Agenda
+                sessions={visible}
+                tz={tz}
+                today={today}
+                now={now}
+                membershipStatus={membershipStatus}
+                busy={busy}
+                onBook={(s) => booking.mutate({ sessionId: s.id, book: true, session: s })}
+                onCancel={setCancelTarget}
+              />
+            )
+          ) : myBookings.isPending ? (
+            <LoadingState label={t('bookings.loading')} />
+          ) : myBookings.isError ? (
             <ErrorState
-              text={t('calendar.error')}
-              detail={studentErrorText(calendar.error, locale)}
+              text={t('bookings.error')}
+              detail={studentErrorText(myBookings.error, locale)}
               retryLabel={t('calendar.retry')}
-              onRetry={() => void calendar.refetch()}
+              onRetry={() => void myBookings.refetch()}
             />
           ) : (
-            <Agenda
-              sessions={visible}
-              tz={tz}
-              today={today}
-              now={now}
-              membershipStatus={membershipStatus}
-              busy={busy}
-              onBook={(s) => booking.mutate({ sessionId: s.id, book: true, session: s })}
-              onCancel={setCancelTarget}
-            />
-          )
-        ) : myBookings.isPending ? (
-          <LoadingState label={t('bookings.loading')} />
-        ) : myBookings.isError ? (
-          <ErrorState
-            text={t('bookings.error')}
-            detail={studentErrorText(myBookings.error, locale)}
-            retryLabel={t('calendar.retry')}
-            onRetry={() => void myBookings.refetch()}
+            <BookingList bookings={myBookings.data.bookings} tz={tz} today={today} now={now} busy={busy} onCancel={setCancelTarget} />
+          )}
+        </main>
+
+        <GlassNav label={t('nav.aria')}>
+          <GlassNavButton
+            active={view === 'all' && !menuOpen}
+            aria-pressed={view === 'all'}
+            icon={<IconCalendar size={22} />}
+            label={t('nav.classes')}
+            onClick={() => setView('all')}
           />
-        ) : (
-          <BookingList bookings={myBookings.data.bookings} tz={tz} today={today} now={now} busy={busy} onCancel={setCancelTarget} />
-        )}
-      </main>
+          <GlassNavButton
+            active={view === 'mine' && !menuOpen}
+            aria-pressed={view === 'mine'}
+            aria-label={t('nav.bookingsAria', { n: bookedCount })}
+            icon={<IconCalendarCheck size={22} />}
+            label={t('nav.bookings')}
+            count={bookedCount}
+            onClick={() => setView('mine')}
+          />
+          <GlassNavButton
+            active={menuOpen}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={t('nav.accountAria', { name: membership.full_name })}
+            icon={<Avatar name={membership.full_name} photoUrl={me.user.photo_url} size={24} tone="accent" />}
+            label={t('nav.account')}
+            onClick={() => setMenuOpen((v) => !v)}
+          />
+        </GlassNav>
 
-      <GlassNav label={t('nav.aria')}>
-        <GlassNavButton
-          active={view === 'all' && !menuOpen}
-          aria-pressed={view === 'all'}
-          icon={<IconCalendar size={22} />}
-          label={t('nav.classes')}
-          onClick={() => setView('all')}
+        <AccountMenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          me={me}
+          membership={membership}
+          photoBusy={photoUpload.isPending || photoDelete.isPending}
+          onPickPhoto={pickPhoto}
+          onRemovePhoto={removePhoto}
         />
-        <GlassNavButton
-          active={view === 'mine' && !menuOpen}
-          aria-pressed={view === 'mine'}
-          aria-label={t('nav.bookingsAria', { n: bookedCount })}
-          icon={<IconCalendarCheck size={22} />}
-          label={t('nav.bookings')}
-          count={bookedCount}
-          onClick={() => setView('mine')}
-        />
-        <GlassNavButton
-          active={menuOpen}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          aria-label={t('nav.accountAria', { name: membership.full_name })}
-          icon={<Avatar name={membership.full_name} photoUrl={me.user.photo_url} size={24} tone="accent" />}
-          label={t('nav.account')}
-          onClick={() => setMenuOpen((v) => !v)}
-        />
-      </GlassNav>
+        <input ref={photoInput} type="file" accept="image/*" hidden onChange={onPhotoChosen} />
 
-      <AccountMenu
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        me={me}
-        membership={membership}
-        photoBusy={photoUpload.isPending || photoDelete.isPending}
-        onPickPhoto={pickPhoto}
-        onRemovePhoto={removePhoto}
-      />
-      <input ref={photoInput} type="file" accept="image/*" hidden onChange={onPhotoChosen} />
-
-      <Dialog
-        open={cancelTarget !== null}
-        onClose={() => setCancelTarget(null)}
-        title={t('cancel.title')}
-        closeLabel={t('cancel.close')}
-        variant="sheet"
-        footer={
-          <>
-            <Button variant="outline" className="flex-1" onClick={() => setCancelTarget(null)}>
-              {t('cancel.keep')}
-            </Button>
-            <Button variant="danger" className="flex-1" onClick={confirmCancel}>
-              {t('cancel.confirm')}
-            </Button>
-          </>
-        }
-      >
-        {cancelTarget && (
-          <p className="m-0 text-[15px] leading-normal text-tx2">
-            {t('cancel.text', {
-              name: cancelTarget.name,
-              when: `${formatDayShort(cancelTarget.startsAt, tz, locale)} · ${formatTimeRange(cancelTarget.startsAt, cancelTarget.endsAt, tz, locale)}`,
-            })}
-          </p>
-        )}
-      </Dialog>
-    </div>
+        <Dialog
+          open={cancelTarget !== null}
+          onClose={() => setCancelTarget(null)}
+          title={t('cancel.title')}
+          closeLabel={t('cancel.close')}
+          variant="sheet"
+          footer={
+            <>
+              <Button variant="outline" className="flex-1" onClick={() => setCancelTarget(null)}>
+                {t('cancel.keep')}
+              </Button>
+              <Button variant="danger" className="flex-1" onClick={confirmCancel}>
+                {t('cancel.confirm')}
+              </Button>
+            </>
+          }
+        >
+          {cancelTarget && (
+            <p className="m-0 text-[15px] leading-normal text-tx2">
+              {t('cancel.text', {
+                name: cancelTarget.name,
+                when: `${formatDayShort(cancelTarget.startsAt, tz, locale)} · ${formatTimeRange(cancelTarget.startsAt, cancelTarget.endsAt, tz, locale)}`,
+              })}
+            </p>
+          )}
+        </Dialog>
+      </div>
+    </PageScroller>
   )
 }
