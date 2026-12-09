@@ -12,7 +12,7 @@ Status: v1 architecture, 2026-12-08. Design: canvas "DondeTurno — Gym Registra
 |---|---|
 | Backend | Go 1.27, one static binary (`CGO_ENABLED=0`), stdlib `net/http` router |
 | API | REST + JSON under `/api/v1`. OpenAPI 3.1 spec is the source of truth; server stubs by `oapi-codegen` (strict server), client types by `openapi-typescript` |
-| Database | The server's existing **MariaDB 10.11**, new database `dondeturno` with its own user |
+| Database | **MariaDB 10.11**, database `dondeturno` with its own user |
 | DB access | `sqlc` (MySQL engine) + `go-sql-driver/mysql`; migrations with `goose` as a library, embedded in the binary |
 | Frontend | React + TypeScript + Vite, TanStack Router + TanStack Query, Tailwind on the design tokens, PWA |
 | Delivery of frontend | Built files embedded in the Go binary (`embed.FS`), same origin as the API |
@@ -22,8 +22,8 @@ Status: v1 architecture, 2026-12-08. Design: canvas "DondeTurno — Gym Registra
 | SMS | Provider behind an interface (Twilio first), sent through a DB outbox |
 | Files | Profile photos in Cloudflare R2 |
 | Edge | Cloudflare proxy in front. The Go binary serves HTTPS on 443 itself with a Cloudflare Origin certificate and Authenticated Origin Pulls. No web server, no Docker |
-| Runtime | systemd service on the existing server (Vultr, São Paulo), next to the bots |
-| Deploy | Build on the Mac, `scp` the binary, `systemctl restart` (script in the repo) |
+| Runtime | systemd service on a single Linux server |
+| Deploy | GitHub Actions builds and tests the binary (with the SPA embedded); `scripts/deploy.sh` downloads that artifact, uploads it and restarts the service |
 | Dev tools | `sqlc`, `oapi-codegen` pinned as `tool` entries in `go.mod` and run with `go tool`; frontend deps in `web/node_modules`. Nothing installed system-wide |
 | Domain | `dondeturno.app` (registered on Cloudflare) |
 | Language | Student app: Spanish (Rioplatense) by default, English selectable in the Cuenta menu. Admin panel: Spanish (Rioplatense) only. Platform owner: English only |
@@ -43,17 +43,15 @@ flowchart LR
     EDGE[DNS + proxy + WAF + cache]
     R2[(R2: photos, backups)]
   end
-  subgraph Server["Vultr SAO · Debian 12 · 1 vCPU · 1 GB"]
+  subgraph Server["App server"]
     APP[dondeturno.service\nGo binary: HTTPS :443\nAPI + SPA + jobs]
     BK[dondeturno-backup.timer\nnightly dump]
-    DB[(MariaDB 10.11\nDBs: bots + dondeturno)]
-    BOTS[caloriesbot, expensebot, …\nunchanged]
+    DB[(MariaDB\nDB: dondeturno)]
   end
   SMS[SMS provider]
 
   S & A & P --> EDGE -->|"HTTPS, origin cert + mTLS"| APP
   APP --> DB
-  BOTS --> DB
   APP --> SMS
   APP --> R2
   BK --> DB
@@ -61,7 +59,6 @@ flowchart LR
 ```
 
 - One app instance. Background jobs run in the same process.
-- The bots keep running as they do now. DondeTurno shares the host and the MariaDB server, not code or databases.
 
 ---
 
@@ -350,28 +347,18 @@ The manifest (from `vite-plugin-pwa`): `name` and `short_name` "DondeTurno", `la
 
 ## 12. Server
 
-Measured on 2026-12-08, before the planned upgrade:
-
-| Item | Value |
-|---|---|
-| Location | Vultr **São Paulo** (SAO), about 30–45 ms to Montevideo and Buenos Aires; Cloudflare serves static files from nearby edges |
-| OS | Debian 12, systemd, ufw active (only 22/tcp open) |
-| CPU | 1 vCPU (Xeon Cascade Lake), load ≈ 0 |
-| RAM | 954 MB total, ~655 MB available; 2.3 GB swap file |
-| Disk | 23 GB, 14 GB free. MariaDB data today: 137 MB |
-| MariaDB | 10.11.19, `innodb_buffer_pool_size` 128 MB, binlog off, listens on 3306 but closed by ufw |
+A small Linux VM with systemd, a host firewall and a local MariaDB, in a region close to Montevideo and Buenos Aires; Cloudflare serves static files from nearby edges.
 
 DondeTurno footprint: the Go process uses 30–80 MB of RAM; the database grows by about 50 KB per active student per year; photos are in R2, not on the server disk.
 
-Scaling is vertical: upgrade the Vultr plan (CPU, RAM) when needed, then raise `innodb_buffer_pool_size` to use the new RAM. Signals to upgrade: available RAM under 150 MB, load average above the vCPU count for long periods, or slow API responses.
+Scaling is vertical: upgrade the server plan (CPU, RAM) when needed, then raise `innodb_buffer_pool_size` to use the new RAM. Signals to upgrade: available RAM under 150 MB, load average above the vCPU count for long periods, or slow API responses.
 
 ---
 
 ## 13. Deployment
 
-Follows the server's existing pattern (brand bot as template) with two differences, because this is the first internet-facing app on the server:
-- it runs as its own system user `dondeturno` with only the right to bind port 443, not as root;
-- so its files live in `/srv/dondeturno` instead of `/root/<app>`.
+- It runs as its own system user `dondeturno` with only the right to bind port 443, not as root.
+- Its files live in `/srv/dondeturno`.
 
 ### 13.1 Files on the server
 
@@ -444,21 +431,21 @@ WantedBy=multi-user.target
 2. Server:
 
 ```bash
-ssh vultr 'useradd --system --home /srv/dondeturno --shell /usr/sbin/nologin dondeturno && mkdir -p /srv/dondeturno/tls /srv/dondeturno/backups && chown -R dondeturno: /srv/dondeturno && chmod 700 /srv/dondeturno'
+ssh <host> 'useradd --system --home /srv/dondeturno --shell /usr/sbin/nologin dondeturno && mkdir -p /srv/dondeturno/tls /srv/dondeturno/backups && chown -R dondeturno: /srv/dondeturno && chmod 700 /srv/dondeturno'
 ```
 
 ```bash
-ssh vultr "mariadb -e \"CREATE DATABASE dondeturno CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci; CREATE USER 'dondeturno'@'localhost' IDENTIFIED BY '<password>'; GRANT ALL ON dondeturno.* TO 'dondeturno'@'localhost';\""
+ssh <host> "mariadb -e \"CREATE DATABASE dondeturno CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci; CREATE USER 'dondeturno'@'localhost' IDENTIFIED BY '<password>'; GRANT ALL ON dondeturno.* TO 'dondeturno'@'localhost';\""
 ```
 
 ```bash
-ssh vultr 'ufw allow 443/tcp'
+ssh <host> 'ufw allow 443/tcp'
 ```
 
 3. Copy the TLS files and `run.sh` (mode 600/700, owner `dondeturno`), install the three units, then:
 
 ```bash
-ssh vultr 'systemctl daemon-reload && systemctl enable --now dondeturno dondeturno-backup.timer'
+ssh <host> 'systemctl daemon-reload && systemctl enable --now dondeturno dondeturno-backup.timer'
 ```
 
 Port 443 is open to everyone, but the app only completes TLS for clients presenting Cloudflare's origin-pull certificate, so direct hits to the IP are refused.
@@ -468,8 +455,8 @@ Port 443 is open to everyone, but the app only completes TLS for clients present
 ```bash
 npm --prefix web ci && npm --prefix web run build          # → internal/web/dist
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dondeturno ./cmd/dondeturno
-scp dondeturno vultr:/srv/dondeturno/dondeturno.new
-ssh vultr 'cd /srv/dondeturno && chown dondeturno: dondeturno.new && mv dondeturno.new dondeturno && systemctl restart dondeturno && sleep 2 && curl -sf 127.0.0.1:8081/readyz'
+scp dondeturno <host>:/srv/dondeturno/dondeturno.new
+ssh <host> 'cd /srv/dondeturno && chown dondeturno: dondeturno.new && mv dondeturno.new dondeturno && systemctl restart dondeturno && sleep 2 && curl -sf 127.0.0.1:8081/readyz'
 ```
 
 Rollback: keep the previous binary as `dondeturno.prev`; `mv` it back and restart.
@@ -477,14 +464,14 @@ Rollback: keep the previous binary as `dondeturno.prev`; `mv` it back and restar
 Logs:
 
 ```bash
-ssh vultr journalctl -u dondeturno -n 50 --no-pager
+ssh <host> journalctl -u dondeturno -n 50 --no-pager
 ```
 
 ### 13.5 Environments
 
 | Env | How |
 |---|---|
-| Local | `go run ./cmd/dondeturno` + `npm --prefix web run dev` (proxy to the API). Database: `dondeturno_dev` on the server through `ssh -N -L 3307:127.0.0.1:3306 vultr` (no local MariaDB needed; installing one on the Mac only if you approve). SMS sender `console` prints links to the log |
+| Local | `go run ./cmd/dondeturno` + `npm --prefix web run dev` (proxy to the API). Database: `dondeturno_dev` on the server through `ssh -N -L 3307:127.0.0.1:3306 <host>` (no local MariaDB needed; installing one on the Mac only if you approve). SMS sender `console` prints links to the log |
 | Tests | Same tunnel, database `dondeturno_test`, wiped per run |
 | Production | As above |
 
