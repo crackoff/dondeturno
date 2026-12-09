@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdminSession, SessionTemplate } from '../api'
-import { buildCreate, sessionDiff, templateDiff, validateClass, valuesFromSession, valuesFromTemplate, type ClassValues } from './classForm'
+import { buildCreate, sessionDiff, templateDiff, toggleDay, validateClass, valuesFromSession, valuesFromTemplate, type ClassValues } from './classForm'
 
 const activity = { id: 3, name: 'Kayak Surf', color: '#E5484D' }
 
@@ -35,7 +35,7 @@ const session: AdminSession = {
   template: tpl,
 }
 
-const values: ClassValues = { activityId: 3, weekday: 2, date: '2026-12-08', start: '08:00', end: '10:00', capacity: '10' }
+const values: ClassValues = { activityId: 3, weekday: 2, weekdays: [2], date: '2026-12-08', start: '08:00', end: '10:00', capacity: '10' }
 
 describe('class form', () => {
   it('validates activity, times, capacity and date', () => {
@@ -47,12 +47,25 @@ describe('class form', () => {
     })
     expect(validateClass({ ...values, date: '' }, 'once')).toEqual({ date: true })
     expect(validateClass({ ...values, date: '' }, 'weekly')).toEqual({})
+    // A new weekly class needs at least one weekday; edits use the single weekday.
+    expect(validateClass({ ...values, weekdays: [] }, 'weekly', true)).toEqual({ weekdays: true })
+    expect(validateClass({ ...values, weekdays: [] }, 'weekly')).toEqual({})
+    expect(validateClass({ ...values, weekdays: [] }, 'once', true)).toEqual({})
+  })
+
+  it('creates one weekly template per selected weekday in one request', () => {
+    expect(buildCreate({ ...values, weekdays: [5, 1, 3, 3], start: '18:30', end: '19:30' }, 'weekly', 1)).toEqual({
+      kind: 'template',
+      body: { schedule_id: 1, activity_id: 3, weekdays: [1, 3, 5], start_local: '18:30', duration_min: 60, capacity: 10 },
+    })
+    expect(toggleDay([1, 5], 3)).toEqual([1, 3, 5])
+    expect(toggleDay([1, 3, 5], 3)).toEqual([1, 5])
   })
 
   it('builds a template for "Cada semana" and a session for "Una sola vez"', () => {
     expect(buildCreate({ ...values, end: '09:30' }, 'weekly', 1)).toEqual({
       kind: 'template',
-      body: { schedule_id: 1, activity_id: 3, weekday: 2, start_local: '08:00', duration_min: 90, capacity: 10 },
+      body: { schedule_id: 1, activity_id: 3, weekdays: [2], start_local: '08:00', duration_min: 90, capacity: 10 },
     })
     expect(buildCreate(values, 'once', 1)).toEqual({
       kind: 'session',

@@ -63,6 +63,39 @@ export interface SidePanelProps {
   footer?: ReactNode
 }
 
+export interface FormDialogProps {
+  onClose: () => void
+  title: string
+  /** Small line under the title (activity · day). */
+  subtitle?: ReactNode
+  children: ReactNode
+  footer?: ReactNode
+}
+
+/**
+ * Create/edit form as a popup: a centered modal on desktop, a bottom sheet on phones.
+ * Focus stays inside; Escape, the close button or a tap outside close it.
+ */
+export function FormDialog({ onClose, title, subtitle, children, footer }: FormDialogProps): ReactElement {
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      variant="sheet"
+      closeLabel={t('close')}
+      title={
+        <>
+          {title}
+          {subtitle && <span className="mt-0.5 flex items-center gap-1.5 font-sans text-[13px] font-normal text-tx3">{subtitle}</span>}
+        </>
+      }
+      footer={footer}
+    >
+      {children}
+    </Dialog>
+  )
+}
+
 /**
  * Edit/create form: a side panel next to the list on desktop (as in the artboards),
  * a bottom sheet on phones.
@@ -72,21 +105,9 @@ export function SidePanel({ open, onClose, title, subtitle, label, children, foo
   if (!open) return null
   if (!desktop) {
     return (
-      <Dialog
-        open
-        onClose={onClose}
-        variant="sheet"
-        closeLabel={t('close')}
-        title={
-          <>
-            {title}
-            {subtitle && <span className="mt-0.5 block font-sans text-[13px] font-normal text-tx3">{subtitle}</span>}
-          </>
-        }
-        footer={footer}
-      >
+      <FormDialog onClose={onClose} title={title} subtitle={subtitle} footer={footer}>
         {children}
-      </Dialog>
+      </FormDialog>
     )
   }
   return (

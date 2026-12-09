@@ -114,8 +114,12 @@ func actorID(ctx context.Context) uint64 { return auth.MustUser(ctx).ID }
 func (s *Server) CreateTemplate(ctx context.Context, req CreateTemplateRequestObject) (CreateTemplateResponseObject, error) {
 	a := auth.MustGym(ctx)
 	b := req.Body
+	days, err := schedule.Weekdays(b.Weekday, b.Weekdays)
+	if err != nil {
+		return nil, err
+	}
 	in := schedule.TemplateInput{
-		ScheduleID: uint64(b.ScheduleId), ActivityID: uint64(b.ActivityId), Weekday: b.Weekday, StartLocal: b.StartLocal,
+		ScheduleID: uint64(b.ScheduleId), ActivityID: uint64(b.ActivityId), StartLocal: b.StartLocal,
 		DurationMin: b.DurationMin, Capacity: b.Capacity,
 	}
 	if b.ValidFrom != nil {
@@ -124,16 +128,16 @@ func (s *Server) CreateTemplate(ctx context.Context, req CreateTemplateRequestOb
 	if b.ValidTo != nil {
 		in.ValidTo = &b.ValidTo.Time
 	}
-	var tpl store.SessionTemplate
-	err := booking.InTx(ctx, s.DB, func(q *store.Queries) error {
+	var tpls []store.SessionTemplate
+	err = booking.InTx(ctx, s.DB, func(q *store.Queries) error {
 		var err error
-		tpl, err = schedule.CreateTemplate(ctx, q, a.Gym, in, s.now())
+		tpls, err = schedule.CreateTemplates(ctx, q, a.Gym, in, days, s.now())
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.templateResponse(ctx, a.Gym, tpl)
+	out, err := s.templateResponse(ctx, a.Gym, tpls[0])
 	if err != nil {
 		return nil, err
 	}

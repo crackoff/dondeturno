@@ -1,5 +1,6 @@
 // Horarios (AdminSchedule / AdminMobileSchedule): schedule tabs or picker, week navigation, grid (desktop)
-// or day list (phones), class form, roster, cancel and delete flows.
+// or day list (phones). Class form, roster, cancel, delete and schedule CRUD are popups (sheets on phones).
+// On the grid a click on an empty half-hour slot opens "Nueva clase" at that day and time.
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useMemo, useState, type ReactElement } from 'react'
 import { adminT as t } from '@/i18n/admin'
@@ -23,7 +24,7 @@ import {
 } from '@/ui'
 import { AdminPageHeader } from '../AdminLayout'
 import { useActivities, useScheduleWeek, useSchedules, type AdminSession, type Schedule } from '../api'
-import { LoadState, SplitLayout, useAdmin } from '../common'
+import { LoadState, useAdmin } from '../common'
 import { useConfirmFlow } from '../confirm'
 import { addDays, dateLong, isIsoDate, mondayOf, todayIn, weekLabel, type IsoDate } from '../lib/dates'
 import { useIsDesktop } from '../lib/useMediaQuery'
@@ -164,10 +165,10 @@ export function SchedulePage(): ReactElement {
 
   const range = `${dateLong(current.valid_from)} – ${dateLong(current.valid_to)}`
 
-  const formPanel =
+  const formDialog =
     form && (form.kind === 'create' || editing) ? (
       <ClassForm
-        key={form.kind === 'edit' ? `e${form.session.id}` : `c${form.date}`}
+        key={form.kind === 'edit' ? `e${form.session.id}` : `c${form.date}${form.start ?? ''}`}
         slug={slug}
         tz={tz}
         schedule={current}
@@ -276,7 +277,7 @@ export function SchedulePage(): ReactElement {
             onRoster={(s) => setRoster(s)}
           />
         )}
-        {formPanel}
+        {formDialog}
         {dialogs}
       </>
     )
@@ -319,22 +320,21 @@ export function SchedulePage(): ReactElement {
         </Button>
       </div>
 
-      <SplitLayout
-        main={
-          weekBody ?? (
-            <>
-              <WeekGrid
-                layout={layout}
-                today={today}
-                selectedId={form?.kind === 'edit' ? form.session.id : undefined}
-                onPick={(s) => setForm({ kind: 'edit', session: s })}
-              />
-              {sessions.length === 0 && <p className="m-0 mt-3 text-center text-sm text-tx3">{t('schedule.weekEmpty')}</p>}
-            </>
-          )
-        }
-        side={formPanel}
-      />
+      {weekBody ?? (
+        <div>
+          <WeekGrid
+            layout={layout}
+            today={today}
+            selectedId={form?.kind === 'edit' ? form.session.id : undefined}
+            onPick={(s) => setForm({ kind: 'edit', session: s })}
+            onCreateAt={(date, start) => setForm({ kind: 'create', date, start })}
+          />
+          <p className="m-0 mt-3 text-center text-sm text-tx3">
+            {sessions.length === 0 ? `${t('schedule.weekEmpty')} ${t('schedule.gridHint')}` : t('schedule.gridHint')}
+          </p>
+        </div>
+      )}
+      {formDialog}
       {dialogs}
     </>
   )

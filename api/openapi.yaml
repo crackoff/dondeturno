@@ -578,6 +578,9 @@ paths:
       summary: Create a weekly class ("Cada semana")
       description: |
         Expands it right away into sessions for the next 8 weeks inside the schedule's range.
+        Send `weekday` for one day, or `weekdays` for several (e.g. Mon/Wed/Fri at the same time): one template per
+        day is created in a single transaction (all or none); the response is the template of the first day.
+        Sending both or neither, or an invalid/repeated weekday → `validation_failed` (400).
         Error codes: `schedule_not_found` (404), `activity_not_found` (404), `activity_archived` (409),
         `date_range_invalid` (400).
       requestBody:
@@ -1809,7 +1812,8 @@ components:
           description: Last date it repeats (defaults to the schedule's `valid_to`).
     TemplateCreate:
       type: object
-      required: [schedule_id, activity_id, weekday, start_local, duration_min, capacity]
+      description: Exactly one of `weekday` and `weekdays`.
+      required: [schedule_id, activity_id, start_local, duration_min, capacity]
       properties:
         schedule_id:
           type: integer
@@ -1819,6 +1823,14 @@ components:
           format: int64
         weekday:
           $ref: '#/components/schemas/Weekday'
+        weekdays:
+          type: array
+          description: Several days at once; one template per day.
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Weekday'
         start_local:
           $ref: '#/components/schemas/LocalTime'
         duration_min:

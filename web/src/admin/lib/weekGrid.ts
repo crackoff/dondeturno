@@ -1,11 +1,14 @@
 // Placement of a week's classes on the admin grid (AdminSchedule artboard).
 // Columns: one time column, then one or more lanes per day (a day gets as many lanes as it has
-// overlapping classes). Rows: 15 minutes each, from the first class's hour to the last class's hour.
-import { timeToMinutes, weekDates, type IsoDate } from './dates'
+// overlapping classes). Rows: 15 minutes each. The grid always shows the full working day (06:00–23:00,
+// empty or not) and grows to whole hours around classes outside it, so adding a class never shrinks it.
+import { minutesToTime, timeToMinutes, weekDates, type IsoDate } from './dates'
 
 export const ROW_MINUTES = 15
 /** Height of one 15-minute row in px (26px per half hour, as in the design). */
 export const ROW_PX = 13
+/** Click-to-create slots: half an hour (two rows). */
+export const SLOT_MINUTES = 30
 
 export interface GridSessionInput {
   id: number
@@ -42,6 +45,8 @@ export interface WeekGridLayout<S> {
   columns: number
   rows: number
   startMin: number
+  /** End of the last row (minutes since midnight). */
+  endMin: number
 }
 
 interface Placed<S> {
@@ -51,8 +56,8 @@ interface Placed<S> {
   lane: number
 }
 
-const DEFAULT_START = 8 * 60
-const DEFAULT_END = 20 * 60
+export const DEFAULT_START = 6 * 60
+export const DEFAULT_END = 23 * 60
 
 function overlaps(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
   return a.start < b.end && b.start < a.end
@@ -90,9 +95,9 @@ export function layoutWeek<S extends GridSessionInput>(monday: IsoDate, sessions
     maxEnd = Math.max(maxEnd, end)
   }
 
-  const startMin = Number.isFinite(minStart) ? Math.floor(minStart / 60) * 60 : DEFAULT_START
-  const endMin = Number.isFinite(maxEnd) ? Math.min(24 * 60, Math.ceil(maxEnd / 60) * 60) : DEFAULT_END
-  const rows = Math.max(4, (endMin - startMin) / ROW_MINUTES)
+  const startMin = Number.isFinite(minStart) ? Math.min(DEFAULT_START, Math.floor(minStart / 60) * 60) : DEFAULT_START
+  const endMin = Number.isFinite(maxEnd) ? Math.max(DEFAULT_END, Math.min(24 * 60, Math.ceil(maxEnd / 60) * 60)) : DEFAULT_END
+  const rows = (endMin - startMin) / ROW_MINUTES
 
   const days: GridDay[] = []
   const items: GridItem<S>[] = []
@@ -122,5 +127,32 @@ export function layoutWeek<S extends GridSessionInput>(monday: IsoDate, sessions
     hours.push({ label: `${String(m / 60).padStart(2, '0')}:00`, row: (m - startMin) / ROW_MINUTES + 1 })
   }
 
-  return { days, items, hours, columns: col - 1, rows, startMin }
+  return { days, items, hours, columns: col - 1, rows, startMin, endMin }
+}
+
+/**
+ * Start (minutes since midnight) of the half-hour slot at `offsetY` px from the top of the grid body,
+ * clamped to the grid. Used for the hover highlight and click-to-create.
+ */
+export function slotAt(offsetY: number, layout: Pick<WeekGridLayout<unknown>, 'startMin' | 'endMin'>): number {
+  const slotPx = ROW_PX * (SLOT_MINUTES / ROW_MINUTES)
+  const i = Math.floor(Math.max(0, offsetY) / slotPx)
+  const last = layout.endMin - SLOT_MINUTES
+  return Math.min(layout.startMin + i * SLOT_MINUTES, last)
+}
+
+/** Moves a slot by `delta` half hours, staying inside the grid (keyboard navigation). */
+export function moveSlot(min: number, delta: number, layout: Pick<WeekGridLayout<unknown>, 'startMin' | 'endMin'>): number {
+  const next = min + delta * SLOT_MINUTES
+  return Math.max(layout.startMin, Math.min(layout.endMin - SLOT_MINUTES, next))
+}
+
+/** Rounds a time down to its half hour ("10:40" → 630 = 10:30). */
+export function slotOfTime(time: string): number {
+  return Math.floor(timeToMinutes(time) / SLOT_MINUTES) * SLOT_MINUTES
+}
+
+/** Grid row (1-based) where a slot starts, and its label ("10:30"). */
+export function slotPlacement(min: number, layout: Pick<WeekGridLayout<unknown>, 'startMin'>): { row: number; span: number; label: string } {
+  return { row: (min - layout.startMin) / ROW_MINUTES + 1, span: SLOT_MINUTES / ROW_MINUTES, label: minutesToTime(min) }
 }

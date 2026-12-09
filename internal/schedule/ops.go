@@ -28,6 +28,7 @@ var (
 	errDateRange        = apperr.BadRequest("date_range_invalid", "valid_to is before valid_from")
 	errDateOutOfRange   = apperr.BadRequest("date_out_of_range", "date outside the schedule or in the past")
 	errBadTime          = apperr.BadRequest("validation_failed", "bad start_local")
+	errBadWeekdays      = apperr.BadRequest("validation_failed", "send weekday or weekdays (1-7, no repeats)")
 )
 
 func confirmRequired(n int64) error {
@@ -208,6 +209,45 @@ func CreateTemplate(ctx context.Context, q *store.Queries, gym store.Gym, in Tem
 	}
 	_, err = Expand(ctx, q, tpl, sch, loc, now)
 	return tpl, err
+}
+
+// Weekdays turns the request's weekday / weekdays (exactly one of them) into a sorted list of distinct days.
+func Weekdays(one *int, many *[]int) ([]int, error) {
+	if (one == nil) == (many == nil) {
+		return nil, errBadWeekdays
+	}
+	days := []int{}
+	if one != nil {
+		days = append(days, *one)
+	} else {
+		days = append(days, *many...)
+	}
+	if len(days) == 0 {
+		return nil, errBadWeekdays
+	}
+	slices.Sort(days)
+	for i, d := range days {
+		if d < 1 || d > 7 || (i > 0 && days[i-1] == d) {
+			return nil, errBadWeekdays
+		}
+	}
+	return days, nil
+}
+
+// CreateTemplates creates the same weekly class on each of the given weekdays (one template per day), all in
+// the caller's transaction: either every day is created or none.
+func CreateTemplates(ctx context.Context, q *store.Queries, gym store.Gym, in TemplateInput, weekdays []int, now time.Time) ([]store.SessionTemplate, error) {
+	out := make([]store.SessionTemplate, 0, len(weekdays))
+	for _, d := range weekdays {
+		one := in
+		one.Weekday = d
+		tpl, err := CreateTemplate(ctx, q, gym, one, now)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, tpl)
+	}
+	return out, nil
 }
 
 // TemplatePatch changes a weekly class; nil fields stay.

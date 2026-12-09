@@ -17,9 +17,16 @@ interface OverlayProps {
   label?: string
 }
 
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Open overlays, newest last: only the top one reacts to Escape and keeps Tab inside. */
+const openStack: object[] = []
+
 /**
  * Scrim + positioned panel in a portal. Escape and a tap on the scrim close it; focus moves into the
- * panel and returns to the opener on close; the page behind does not scroll.
+ * panel, Tab cycles inside it, and focus returns to the opener on close; the page behind does not scroll.
+ * Overlays can stack (a confirmation over a form): only the top one handles keys.
  */
 export function Overlay({ open, onClose, closeLabel, children, className, role = 'dialog', labelledBy, label }: OverlayProps): ReactElement | null {
   const panel = useRef<HTMLDivElement>(null)
@@ -31,19 +38,43 @@ export function Overlay({ open, onClose, closeLabel, children, className, role =
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const first = panel.current?.querySelector<HTMLElement>(
-      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    )
+    const token = {}
+    openStack.push(token)
+    const first = panel.current?.querySelector<HTMLElement>(FOCUSABLE)
     ;(first ?? panel.current)?.focus()
     const onKey = (e: KeyboardEvent): void => {
+      if (openStack[openStack.length - 1] !== token) return
       if (e.key === 'Escape') {
         e.stopPropagation()
         onCloseRef.current()
+        return
+      }
+      const root = panel.current
+      if (e.key !== 'Tab' || !root) return
+      const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+      const head = items[0]
+      const tail = items[items.length - 1]
+      if (!head || !tail) {
+        e.preventDefault()
+        root.focus()
+        return
+      }
+      const active = document.activeElement
+      if (!root.contains(active)) {
+        e.preventDefault()
+        head.focus()
+      } else if (e.shiftKey && (active === head || active === root)) {
+        e.preventDefault()
+        tail.focus()
+      } else if (!e.shiftKey && active === tail) {
+        e.preventDefault()
+        head.focus()
       }
     }
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
+      openStack.splice(openStack.indexOf(token), 1)
       document.body.style.overflow = overflow
       opener?.focus()
     }

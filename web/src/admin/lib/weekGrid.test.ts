@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { layoutWeek } from './weekGrid'
+import { layoutWeek, moveSlot, slotAt, slotOfTime, slotPlacement } from './weekGrid'
 
 const s = (id: number, local_date: string, start_local: string, duration_min: number) => ({ id, local_date, start_local, duration_min })
 
@@ -44,29 +44,59 @@ describe('layoutWeek', () => {
     expect(item(9)).toMatchObject({ col: 9, colSpan: 1 })
   })
 
-  it('maps times to 15-minute rows from the first hour', () => {
-    expect(layout.startMin).toBe(8 * 60)
-    expect(item(1)).toMatchObject({ row: 1, rowSpan: 8 })
-    expect(item(10)).toMatchObject({ row: 7, rowSpan: 8 })
-    expect(item(8)).toMatchObject({ row: 27, rowSpan: 6 })
-    // Last class ends 18:00 → grid 08:00–18:00.
-    expect(layout.rows).toBe(40)
-    expect(layout.hours[0]).toEqual({ label: '08:00', row: 1 })
-    expect(layout.hours.at(-1)).toEqual({ label: '17:00', row: 37 })
+  it('maps times to 15-minute rows and always shows 06:00–23:00', () => {
+    expect(layout.startMin).toBe(6 * 60)
+    expect(layout.endMin).toBe(23 * 60)
+    expect(item(1)).toMatchObject({ row: 9, rowSpan: 8 })
+    expect(item(10)).toMatchObject({ row: 15, rowSpan: 8 })
+    expect(item(8)).toMatchObject({ row: 35, rowSpan: 6 })
+    expect(layout.rows).toBe(68)
+    expect(layout.hours[0]).toEqual({ label: '06:00', row: 1 })
+    expect(layout.hours.at(-1)).toEqual({ label: '22:00', row: 65 })
   })
 
-  it('ignores sessions outside the week and shows 08–20 when empty', () => {
+  it('keeps the same size empty and with one class', () => {
     const empty = layoutWeek('2026-12-07', [s(1, '2026-12-20', '10:00', 60)])
+    const one = layoutWeek('2026-12-07', [s(1, '2026-12-08', '10:00', 60)])
     expect(empty.items).toHaveLength(0)
     expect(empty.columns).toBe(8)
-    expect(empty.hours[0]?.label).toBe('08:00')
-    expect(empty.rows).toBe(48)
+    expect(empty.hours[0]?.label).toBe('06:00')
+    expect(empty.rows).toBe(68)
+    expect(one.rows).toBe(empty.rows)
+    expect(one.startMin).toBe(empty.startMin)
   })
 
-  it('rounds the grid to whole hours around odd times', () => {
-    const l = layoutWeek('2026-12-07', [s(1, '2026-12-07', '06:45', 50)])
-    expect(l.startMin).toBe(6 * 60)
+  it('grows to whole hours around classes outside 06–23', () => {
+    const l = layoutWeek('2026-12-07', [s(1, '2026-12-07', '05:45', 50), s(2, '2026-12-08', '23:00', 45)])
+    expect(l.startMin).toBe(5 * 60)
+    expect(l.endMin).toBe(24 * 60)
     expect(l.items[0]).toMatchObject({ row: 4, rowSpan: 4 })
-    expect(l.rows).toBe(8)
+    expect(l.rows).toBe(76)
+  })
+})
+
+describe('half-hour slots', () => {
+  const grid = { startMin: 6 * 60, endMin: 23 * 60 }
+
+  it('finds the slot under the pointer (26px per half hour)', () => {
+    expect(slotAt(0, grid)).toBe(6 * 60)
+    expect(slotAt(25.9, grid)).toBe(6 * 60)
+    expect(slotAt(26, grid)).toBe(6 * 60 + 30)
+    expect(slotAt(26 * 9 + 13, grid)).toBe(10 * 60 + 30)
+    expect(slotAt(-5, grid)).toBe(6 * 60)
+    expect(slotAt(10_000, grid)).toBe(22 * 60 + 30)
+  })
+
+  it('moves by half hours inside the grid', () => {
+    expect(moveSlot(600, 1, grid)).toBe(630)
+    expect(moveSlot(600, -2, grid)).toBe(540)
+    expect(moveSlot(360, -1, grid)).toBe(360)
+    expect(moveSlot(1350, 1, grid)).toBe(1350)
+  })
+
+  it('rounds times down to the half hour and places slots on rows', () => {
+    expect(slotOfTime('10:40')).toBe(630)
+    expect(slotOfTime('10:00')).toBe(600)
+    expect(slotPlacement(630, grid)).toEqual({ row: 19, span: 2, label: '10:30' })
   })
 })
