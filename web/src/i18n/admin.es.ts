@@ -7,6 +7,8 @@ export const adminEs = {
   'nav.activities': 'Actividades',
   'nav.students': 'Estudiantes',
   'nav.staff': 'Equipo',
+  'nav.myCalendar': 'Mi calendario',
+  'nav.platform': 'Plataforma',
   'role.admin': 'Admin del gimnasio',
   'role.teacher': 'Profe del gimnasio',
   'role.adminShort': 'Admin',

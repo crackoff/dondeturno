@@ -4,6 +4,8 @@ export const platformEn = {
   'nav.aria': 'Sections',
   'nav.gyms': 'Gyms',
   'nav.admins': 'Admins',
+  'nav.adminPanel': ({ gym }: { gym: string }) => `${gym} admin panel`,
+  'nav.myCalendar': 'My class calendar',
   owner: 'Platform owner',
   logout: 'Log out',
   close: 'Close',

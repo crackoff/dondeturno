@@ -55,6 +55,9 @@ export const studentEs = {
   'menu.photoRemove': 'Quitar foto',
   'menu.language': 'Idioma',
   'menu.schools': 'Tus escuelas',
+  'menu.manage': 'Administración',
+  'menu.adminPanel': ({ gym }: { gym: string }) => `Panel de ${gym}`,
+  'menu.platform': 'Plataforma DondeTurno',
   'menu.logout': 'Salir',
   'school.bookings': ({ n }: { n: number }) =>
     n === 0 ? 'Sin turnos' : n === 1 ? '1 turno reservado' : `${n} turnos reservados`,

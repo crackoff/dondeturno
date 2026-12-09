@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Me, Membership } from '@/api/types'
 import { initials } from './initials'
 import { countryInfo, formatPhone } from './phone'
-import { findStaffMembership, homePath, isSafeAppPath, rememberAfterLogin, takeAfterLogin } from './session'
+import { findStaffMembership, homePath, isSafeAppPath, panelLinks, rememberAfterLogin, staffGyms, takeAfterLogin } from './session'
 
 const gym = (slug: string): Membership['gym'] => ({
   id: slug.length,
@@ -62,6 +62,23 @@ describe('session', () => {
     const m = me([member(1, 'teacher', 'a'), member(2, 'admin', 'a'), member(3, 'admin', 'b')])
     expect(findStaffMembership(m, 'a')?.id).toBe(2)
     expect(findStaffMembership(m, 'x')).toBeUndefined()
+  })
+
+  it('lists one staff membership per gym, admin first', () => {
+    const m = me([member(1, 'teacher', 'a'), member(2, 'student', 'a'), member(3, 'admin', 'a'), member(4, 'teacher', 'bb')])
+    expect(staffGyms(m).map((x) => x.id)).toEqual([3, 4])
+  })
+
+  it('offers panel links only for roles the person has', () => {
+    expect(panelLinks(me([member(1, 'student', 'a')]))).toEqual({ student: true, staff: [], owner: false })
+    const all = panelLinks(me([member(1, 'student', 'a'), member(2, 'admin', 'a')], true))
+    expect(all.student).toBe(true)
+    expect(all.owner).toBe(true)
+    expect(all.staff.map((x) => x.id)).toEqual([2])
+    const staffOnly = panelLinks(me([member(5, 'teacher', 'b')]))
+    expect(staffOnly.student).toBe(false)
+    expect(staffOnly.owner).toBe(false)
+    expect(staffOnly.staff.map((x) => x.gym.slug)).toEqual(['b'])
   })
 
   it('accepts only same-origin app paths after login', () => {

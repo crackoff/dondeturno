@@ -10,6 +10,7 @@ import { platformT as t } from '@/i18n/platform'
 import { platformEn } from '@/i18n/platform.en'
 import { cx } from '@/lib/cx'
 import { initials } from '@/lib/initials'
+import { panelLinks } from '@/lib/session'
 import { COUNTRIES, countryInfo, formatPhone, isCountryCode, type CountryCode } from '@/lib/phone'
 import { ColorSwatches, PALETTE, type PaletteKey } from '@/ui/ColorSwatches'
 import {
@@ -23,6 +24,7 @@ import {
   FieldHint,
   IconBuilding,
   IconButton,
+  IconCalendarCheck,
   IconClose,
   IconLogout,
   IconMore,
@@ -49,6 +51,7 @@ export function PlatformLayout(): ReactElement {
   useDocumentLang('en')
   const me = useAuthedMe()
   const logout = useLogout()
+  const panels = panelLinks(me)
   return (
     <AppShell
       navLabel={t('nav.aria')}
@@ -71,6 +74,19 @@ export function PlatformLayout(): ReactElement {
             <IconShieldCheck size={20} />
             {t('nav.admins')}
           </Link>
+          {(panels.staff.length > 0 || panels.student) && <div role="separator" className="mx-3 my-2 h-px bg-bd" />}
+          {panels.staff.map((m) => (
+            <Link key={m.id} to="/admin/$slug/horarios" params={{ slug: m.gym.slug }} className={sidebarItemClass}>
+              <IconShieldCheck size={20} />
+              <span className="min-w-0 truncate">{t('nav.adminPanel', { gym: m.gym.name })}</span>
+            </Link>
+          ))}
+          {panels.student && (
+            <Link to="/" activeOptions={{ exact: true }} className={sidebarItemClass}>
+              <IconCalendarCheck size={20} />
+              {t('nav.myCalendar')}
+            </Link>
+          )}
         </>
       }
       sidebarFooter={

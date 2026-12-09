@@ -1,15 +1,16 @@
 // Admin panel layout (lazy chunk): desktop sidebar as in AdminSchedule/AdminStudents, phones get the
 // AdminMobile* layout (page header + glass bottom nav). Teachers see the same panel without "Equipo".
+// People who are also students or the platform owner get links there (sidebar; account menu on phones).
 import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { useLogout } from '@/api/auth'
 import { useAuthedMe } from '@/api/me'
-import type { Membership } from '@/api/types'
+import type { Me, Membership } from '@/api/types'
 import { GymSuspended, NotFoundScreen } from '@/app/screens'
 import { adminT as t } from '@/i18n/admin'
 import { useDocumentLang } from '@/i18n/locale'
 import { formatPhone } from '@/lib/phone'
-import { membershipsWithRole } from '@/lib/session'
+import { panelLinks, staffGyms } from '@/lib/session'
 import {
   AppShell,
   Avatar,
@@ -17,8 +18,10 @@ import {
   GlassNavItemContent,
   glassNavItemClass,
   GymTile,
+  IconBuilding,
   IconButton,
   IconCalendar,
+  IconCalendarCheck,
   IconChevronDown,
   IconChevronsUpDown,
   IconLayers,
@@ -70,6 +73,7 @@ export function AdminLayout(): ReactElement {
               {t('nav.staff')}
             </Link>
           )}
+          <OtherPanelLinks me={me} />
         </>
       }
       sidebarFooter={
@@ -108,21 +112,33 @@ export function AdminLayout(): ReactElement {
   )
 }
 
-/** Staff memberships, one per gym (admin preferred), for the gym switcher. */
-function staffGyms(memberships: Membership[]): Membership[] {
-  const out: Membership[] = []
-  for (const m of memberships) {
-    const i = out.findIndex((x) => x.gym.id === m.gym.id)
-    if (i === -1) out.push(m)
-    else if (m.role === 'admin') out[i] = m
-  }
-  return out
+/** Sidebar links to the student calendar and the platform, for people who have those roles. */
+function OtherPanelLinks({ me }: { me: Me }): ReactElement | null {
+  const panels = panelLinks(me)
+  if (!panels.student && !panels.owner) return null
+  return (
+    <>
+      <div role="separator" className="mx-3 my-2 h-px bg-bd" />
+      {panels.student && (
+        <Link to="/" activeOptions={{ exact: true }} className={sidebarItemClass}>
+          <IconCalendarCheck size={20} />
+          {t('nav.myCalendar')}
+        </Link>
+      )}
+      {panels.owner && (
+        <Link to="/platform" className={sidebarItemClass}>
+          <IconBuilding size={20} />
+          {t('nav.platform')}
+        </Link>
+      )}
+    </>
+  )
 }
 
 function GymMenuItems({ membership, onPick }: { membership: Membership; onPick: () => void }): ReactElement {
   const me = useAuthedMe()
   const navigate = useNavigate()
-  const gyms = staffGyms(membershipsWithRole(me, ['admin', 'teacher']))
+  const gyms = staffGyms(me)
   return (
     <>
       <MenuLabel>{t('gym.switchTitle')}</MenuLabel>
@@ -147,7 +163,7 @@ function GymMenuItems({ membership, onPick }: { membership: Membership; onPick: 
 function GymSwitcher({ membership }: { membership: Membership }): ReactElement {
   const me = useAuthedMe()
   const [open, setOpen] = useState(false)
-  const canSwitch = staffGyms(membershipsWithRole(me, ['admin', 'teacher'])).length > 1
+  const canSwitch = staffGyms(me).length > 1
   return (
     <>
       <button
@@ -196,6 +212,9 @@ export function AdminPageHeader({
   mobileAction?: ReactNode
 }): ReactElement {
   const logout = useLogout()
+  const me = useAuthedMe()
+  const navigate = useNavigate()
+  const panels = panelLinks(me)
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -225,6 +244,29 @@ export function AdminPageHeader({
         className="top-[52px] left-4 w-[min(300px,calc(100%-32px))]"
       >
         <GymMenuItems membership={membership} onPick={() => setOpen(false)} />
+        {(panels.student || panels.owner) && <MenuSeparator />}
+        {panels.student && (
+          <MenuItem
+            icon={<IconCalendarCheck size={20} />}
+            onClick={() => {
+              setOpen(false)
+              void navigate({ to: '/' })
+            }}
+          >
+            {t('nav.myCalendar')}
+          </MenuItem>
+        )}
+        {panels.owner && (
+          <MenuItem
+            icon={<IconBuilding size={20} />}
+            onClick={() => {
+              setOpen(false)
+              void navigate({ to: '/platform' })
+            }}
+          >
+            {t('nav.platform')}
+          </MenuItem>
+        )}
         <MenuSeparator />
         <MenuItem icon={<IconLogout size={20} />} tone="danger" disabled={logout.isPending} onClick={() => logout.mutate()}>
           {t('logout')}

@@ -1,4 +1,5 @@
-// "Cuenta" menu (StudentMenu artboards): person, photo, language, "Tus escuelas", logout.
+// "Cuenta" menu (StudentMenu artboards): person, photo, language, "Tus escuelas", links to the admin
+// panels and the platform (only for people who have those roles), logout.
 import { useNavigate } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import { useLogout } from '@/api/auth'
@@ -8,8 +9,8 @@ import type { Locale } from '@/i18n/core'
 import { useLocale } from '@/i18n/locale'
 import { useStudentT } from '@/i18n/student'
 import { formatPhone } from '@/lib/phone'
-import { membershipsWithRole } from '@/lib/session'
-import { Avatar, GymTile, IconCamera, IconClose, IconExit, IconGlobe, Menu, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, Segmented } from '@/ui'
+import { membershipsWithRole, panelLinks } from '@/lib/session'
+import { Avatar, GymTile, IconBuilding, IconCamera, IconClose, IconExit, IconGlobe, IconShieldCheck, Menu, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, Segmented } from '@/ui'
 import { useBookingCounts } from './api'
 
 export interface AccountMenuProps {
@@ -29,6 +30,7 @@ export function AccountMenu({ open, onClose, me, membership, photoBusy, onPickPh
   const logout = useLogout()
   const navigate = useNavigate()
   const schools = membershipsWithRole(me, ['student'])
+  const panels = panelLinks(me)
   const counts = useBookingCounts(schools, open)
 
   const subtitle = (m: Membership): string | undefined => {
@@ -90,6 +92,35 @@ export function AccountMenu({ open, onClose, me, membership, photoBusy, onPickPh
           }}
         />
       ))}
+      {(panels.staff.length > 0 || panels.owner) && (
+        <>
+          <MenuSeparator />
+          <MenuLabel>{t('menu.manage')}</MenuLabel>
+          {panels.staff.map((m) => (
+            <MenuItem
+              key={m.id}
+              icon={<IconShieldCheck size={20} />}
+              onClick={() => {
+                onClose()
+                void navigate({ to: '/admin/$slug/horarios', params: { slug: m.gym.slug } })
+              }}
+            >
+              {t('menu.adminPanel', { gym: m.gym.name })}
+            </MenuItem>
+          ))}
+          {panels.owner && (
+            <MenuItem
+              icon={<IconBuilding size={20} />}
+              onClick={() => {
+                onClose()
+                void navigate({ to: '/platform' })
+              }}
+            >
+              {t('menu.platform')}
+            </MenuItem>
+          )}
+        </>
+      )}
       <MenuSeparator />
       <MenuItem tone="danger" icon={<IconExit size={20} />} disabled={logout.isPending} onClick={() => logout.mutate()}>
         {t('menu.logout')}

@@ -41,6 +41,33 @@ export function membershipsWithRole(me: Me, roles: readonly Role[]): Membership[
   return me.memberships.filter((m) => roles.includes(m.role))
 }
 
+/** Staff memberships, one per gym (admin preferred over teacher), in membership order. */
+export function staffGyms(me: Me): Membership[] {
+  const out: Membership[] = []
+  for (const m of me.memberships) {
+    if (m.role !== 'admin' && m.role !== 'teacher') continue
+    const i = out.findIndex((x) => x.gym.id === m.gym.id)
+    if (i === -1) out.push(m)
+    else if (m.role === 'admin') out[i] = m
+  }
+  return out
+}
+
+/** The parts of the app a person may open: student calendar, admin panel per gym, platform. */
+export interface PanelLinks {
+  student: boolean
+  staff: Membership[]
+  owner: boolean
+}
+
+export function panelLinks(me: Me): PanelLinks {
+  return {
+    student: me.memberships.some((m) => m.role === 'student'),
+    staff: staffGyms(me),
+    owner: me.user.is_platform_owner,
+  }
+}
+
 /** Staff membership (admin preferred over teacher) for a gym slug. */
 export function findStaffMembership(me: Me, slug: string): Membership | undefined {
   const inGym = me.memberships.filter((m) => m.gym.slug === slug)
