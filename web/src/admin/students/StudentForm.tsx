@@ -4,7 +4,7 @@ import { adminT as t } from '@/i18n/admin'
 import { formatPhone, isCountryCode, type CountryCode } from '@/lib/phone'
 import { Alert, Button, CheckboxRow, Dialog, FieldHint, Input, Label, PhoneInput, Switch, toast } from '@/ui'
 import { useCreateStudent, useHoldStudent, useResendLink, useSaveStudent, type Student } from '../api'
-import { ErrorBox, FieldError, SidePanel } from '../common'
+import { ErrorBox, FieldError, FormDialog } from '../common'
 import { useAdminError, useAdminErrorText, type AdminErrorInfo } from '../lib/errors'
 import { accessLine, shortDate } from './StudentsTable'
 
@@ -90,8 +90,7 @@ export function StudentForm({ slug, tz, gymName, gymCountry, canHold, student, o
   const hold = student?.status === 'hold'
 
   return (
-    <SidePanel
-      open
+    <FormDialog
       onClose={onClose}
       title={student ? t('studentForm.editTitle') : t('studentForm.newTitle')}
       footer={
@@ -190,7 +189,7 @@ export function StudentForm({ slug, tz, gymName, gymCountry, canHold, student, o
         </div>
       )}
       <ErrorBox info={error} />
-    </SidePanel>
+    </FormDialog>
   )
 }
 

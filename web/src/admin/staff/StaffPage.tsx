@@ -6,7 +6,7 @@ import { formatPhone, isCountryCode, type CountryCode } from '@/lib/phone'
 import { Avatar, Button, EmptyState, FieldHint, IconButton, IconEdit, IconPlus, Input, Label, PhoneInput, Segmented, StatusPill, Tag, toast } from '@/ui'
 import { AdminPageHeader } from '../AdminLayout'
 import { useCreateStaff, useDeleteStaff, useStaff, useUpdateStaff, type StaffMember, type StaffRole } from '../api'
-import { ErrorBox, FieldError, LoadState, SidePanel, SplitLayout, gridStyle, useAdmin } from '../common'
+import { ErrorBox, FieldError, FormDialog, LoadState, gridStyle, useAdmin } from '../common'
 import { useConfirmFlow, type ConfirmFlow } from '../confirm'
 import { useAdminError, type AdminErrorInfo } from '../lib/errors'
 import { useIsDesktop } from '../lib/useMediaQuery'
@@ -137,15 +137,11 @@ export function StaffPage(): ReactElement {
           </IconButton>
         }
       />
-      <SplitLayout
-        main={
-          <section aria-label={t('staff.list')} className="overflow-hidden rounded-2xl border border-bd bg-sf">
-            {body}
-          </section>
-        }
-        side={panel}
-      />
+      <section aria-label={t('staff.list')} className="overflow-hidden rounded-2xl border border-bd bg-sf">
+        {body}
+      </section>
       {!desktop && <p className="m-0 mx-1 -mt-2 text-[13px] leading-[1.45] text-tx3">{t('staff.intro')}</p>}
+      {panel}
       {confirm.dialog}
     </>
   )
@@ -226,8 +222,7 @@ function StaffForm({ slug, tz, gymCountry, member, confirm, onClose }: StaffForm
   }
 
   return (
-    <SidePanel
-      open
+    <FormDialog
       onClose={onClose}
       title={member ? t('staffForm.editTitle') : t('staffForm.newTitle')}
       footer={
@@ -303,6 +298,6 @@ function StaffForm({ slug, tz, gymCountry, member, confirm, onClose }: StaffForm
         <FieldHint>{role === 'admin' ? t('staffForm.roleAdminHint') : t('staffForm.roleTeacherHint')}</FieldHint>
       </fieldset>
       <ErrorBox info={error} />
-    </SidePanel>
+    </FormDialog>
   )
 }

@@ -22,6 +22,12 @@ const FOCUSABLE =
 
 /** Open overlays, newest last: only the top one reacts to Escape and keeps Tab inside. */
 const openStack: object[] = []
+/**
+ * The page's own overflow, saved when the first overlay opens and put back when the last one closes.
+ * Overlays can close in any order, or together (deleting a class closes the form and its confirmation),
+ * so no single overlay may restore what it saw when it opened.
+ */
+let pageOverflow = ''
 
 /**
  * Scrim + positioned panel in a portal. Escape and a tap on the scrim close it; focus moves into the
@@ -36,8 +42,10 @@ export function Overlay({ open, onClose, closeLabel, children, className, role =
   useEffect(() => {
     if (!open) return
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    if (openStack.length === 0) {
+      pageOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+    }
     const token = {}
     openStack.push(token)
     const first = panel.current?.querySelector<HTMLElement>(FOCUSABLE)
@@ -75,7 +83,7 @@ export function Overlay({ open, onClose, closeLabel, children, className, role =
     return () => {
       document.removeEventListener('keydown', onKey)
       openStack.splice(openStack.indexOf(token), 1)
-      document.body.style.overflow = overflow
+      if (openStack.length === 0) document.body.style.overflow = pageOverflow
       opener?.focus()
     }
   }, [open])

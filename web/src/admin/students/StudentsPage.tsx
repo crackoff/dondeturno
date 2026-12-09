@@ -4,7 +4,7 @@ import { adminT as t } from '@/i18n/admin'
 import { Button, Chip, EmptyState, IconButton, IconChevronLeft, IconChevronRight, IconPlus, IconUsers, SearchInput, toast } from '@/ui'
 import { AdminPageHeader } from '../AdminLayout'
 import { useStudents, useUnholdStudent, type MembershipStatus, type Student } from '../api'
-import { LoadState, SplitLayout, useAdmin } from '../common'
+import { LoadState, useAdmin } from '../common'
 import { useAdminErrorText } from '../lib/errors'
 import { useIsDesktop } from '../lib/useMediaQuery'
 import { HoldDialog, StudentForm } from './StudentForm'
@@ -165,26 +165,21 @@ export function StudentsPage(): ReactElement {
         }
       />
       {desktop ? (
-        <SplitLayout
-          main={
-            <section aria-label={t('students.list')} className="overflow-hidden rounded-2xl border border-bd bg-sf">
-              <div className="flex flex-wrap items-center gap-2.5 border-b border-bd px-4 py-3.5">
-                <SearchInput
-                  id="st-search"
-                  label={t('students.search')}
-                  placeholder={t('students.searchPh')}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  wrapperClassName="flex-[1_1_240px] max-w-[320px]"
-                />
-                {chips}
-              </div>
-              {body}
-              {pager}
-            </section>
-          }
-          side={panel}
-        />
+        <section aria-label={t('students.list')} className="overflow-hidden rounded-2xl border border-bd bg-sf">
+          <div className="flex flex-wrap items-center gap-2.5 border-b border-bd px-4 py-3.5">
+            <SearchInput
+              id="st-search"
+              label={t('students.search')}
+              placeholder={t('students.searchPh')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              wrapperClassName="flex-[1_1_240px] max-w-[320px]"
+            />
+            {chips}
+          </div>
+          {body}
+          {pager}
+        </section>
       ) : (
         <>
           <div className="flex flex-col gap-3">
@@ -213,9 +208,9 @@ export function StudentsPage(): ReactElement {
               {isAdmin ? t('students.mobileNote') : t('students.introTeacher')}
             </p>
           </div>
-          {panel}
         </>
       )}
+      {panel}
       {holding && <HoldDialog slug={slug} student={holding} onClose={() => setHolding(null)} />}
     </>
   )
