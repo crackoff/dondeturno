@@ -139,24 +139,26 @@ func TestConcurrentLastSpot(t *testing.T) {
 		t.Fatalf("booked rows %d (%v)", count, err)
 	}
 
-	// Same student, parallel requests on a roomy class.
-	s2 := g.OneTime(sch.Id, s.Activity.Id, 2, "10:00", 60, 5)
-	me := g.NewStudent("Twice", sch.Id)
-	var mu sync.Mutex
-	res := map[string]int{}
-	for i := 0; i < 4; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			r := g.Book(me.Tok, s2.Id)
-			mu.Lock()
-			res[fmt.Sprintf("%d %s", r.Status, r.ErrorCode())]++
-			mu.Unlock()
-		}()
-	}
-	wg.Wait()
-	if res["201 "] != 1 || res["409 already_booked"] != 3 {
-		t.Fatalf("same-student race %v", res)
+	// Same student, parallel requests on a roomy class (double tap), several times: one 201, the rest 409.
+	for round := 0; round < 3; round++ {
+		s2 := g.OneTime(sch.Id, s.Activity.Id, 2+round, "10:00", 60, 5)
+		me := g.NewStudent(fmt.Sprintf("Twice%d", round), sch.Id)
+		var mu sync.Mutex
+		res := map[string]int{}
+		for i := 0; i < 6; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				r := g.Book(me.Tok, s2.Id)
+				mu.Lock()
+				res[fmt.Sprintf("%d %s", r.Status, r.ErrorCode())]++
+				mu.Unlock()
+			}()
+		}
+		wg.Wait()
+		if res["201 "] != 1 || res["409 already_booked"] != 5 {
+			t.Fatalf("same-student race, round %d: %v", round, res)
+		}
 	}
 }
 

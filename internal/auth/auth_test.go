@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -264,6 +265,47 @@ func TestInviteFlowAndResendRevokes(t *testing.T) {
 	third := issue()
 	env.Clock.Advance(auth.InviteTTL + time.Minute)
 	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": third}, "").ExpectError(t, 410, "link_expired")
+}
+
+// Invites and resends for different people at the same time (admins adding students, "Reenviar link") must
+// not deadlock each other: each revokes the user's unused invites and inserts a token and an SMS.
+func TestConcurrentInvites(t *testing.T) {
+	t.Parallel()
+	env := apitest.New(t, sharedDB)
+	g := newGym(t, env)
+	ctx := context.Background()
+	const n = 12
+	users := make([]store.User, n)
+	for i := range users {
+		_, e164 := newPhone()
+		users[i] = testdb.User(t, env.DB, e164)
+	}
+	for round := 0; round < 3; round++ {
+		var wg sync.WaitGroup
+		errs := make([]error, n)
+		for i := range users {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				errs[i] = database.InTx(ctx, env.DB, func(_ *sql.Tx, q *store.Queries) error {
+					_, err := env.Auth.IssueInvite(ctx, q, auth.Invite{UserID: users[i].ID, Phone: users[i].PhoneE164, GymID: g.ID, GymName: g.Name, Role: "student"})
+					return err
+				})
+			}(i)
+		}
+		wg.Wait()
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("round %d, invite %d: %v", round, i, err)
+			}
+		}
+	}
+	for _, u := range users {
+		var live int
+		if err := env.DB.QueryRow(`SELECT COUNT(*) FROM login_tokens WHERE user_id = ? AND purpose = 'invite' AND revoked_at IS NULL`, u.ID).Scan(&live); err != nil || live != 1 {
+			t.Fatalf("user %d: %d live invites (%v)", u.ID, live, err)
+		}
+	}
 }
 
 func TestSessionSlidingExpiry(t *testing.T) {
