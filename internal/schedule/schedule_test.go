@@ -279,6 +279,94 @@ func TestTemplateLifecycle(t *testing.T) {
 	g.Env.Do("DELETE", g.A("/templates/%d", tpl.Id), nil, g.AdminTok).ExpectError(t, 404, "template_not_found")
 }
 
+// Several weekdays at once: one template per day, in one transaction; weekday/weekdays validation.
+func TestTemplateWeekdays(t *testing.T) {
+	t.Parallel()
+	env := apitest.New(t, sharedDB)
+	g := schedtest.NewGym(t, env, "")
+	sch := g.Schedule("Adultos", true)
+	act := g.Activity("Funcional", 60, 12)
+	count := func() int {
+		var n int
+		_ = sharedDB.QueryRow("SELECT COUNT(*) FROM session_templates WHERE schedule_id = ?", sch.Id).Scan(&n)
+		return n
+	}
+	body := func(extra map[string]any) map[string]any {
+		b := map[string]any{"schedule_id": sch.Id, "activity_id": act.Id, "start_local": "18:30", "duration_min": 60, "capacity": 12}
+		for k, v := range extra {
+			b[k] = v
+		}
+		return b
+	}
+
+	for _, bad := range []map[string]any{
+		{},
+		{"weekday": 1, "weekdays": []int{3}},
+		{"weekdays": []int{}},
+		{"weekdays": []int{1, 1}},
+		{"weekdays": []int{0, 3}},
+		{"weekdays": []int{3, 8}},
+		{"weekday": 9},
+	} {
+		g.Env.Do("POST", g.A("/templates"), body(bad), g.AdminTok).ExpectError(t, 400, "validation_failed")
+	}
+	// A failing request creates nothing (bad time on every day).
+	g.Env.Do("POST", g.A("/templates"), map[string]any{
+		"schedule_id": sch.Id, "activity_id": act.Id, "weekdays": []int{1, 3, 5}, "start_local": "25:00", "duration_min": 60, "capacity": 12,
+	}, g.AdminTok).ExpectError(t, 400, "validation_failed")
+	if n := count(); n != 0 {
+		t.Fatalf("%d templates after rejected requests", n)
+	}
+
+	var tpl api.SessionTemplate
+	g.Env.Do("POST", g.A("/templates"), body(map[string]any{"weekdays": []int{5, 1, 3}}), g.AdminTok).Expect(t, 201).JSON(t, &tpl)
+	if tpl.Weekday != 1 || tpl.StartLocal != "18:30" || tpl.Capacity != 12 {
+		t.Fatalf("first template %+v", tpl)
+	}
+	if n := count(); n != 3 {
+		t.Fatalf("%d templates, want 3", n)
+	}
+	rows, err := sharedDB.Query("SELECT weekday FROM session_templates WHERE schedule_id = ? ORDER BY weekday", sch.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var days []int
+	for rows.Next() {
+		var d int
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		days = append(days, d)
+	}
+	_ = rows.Close()
+	if fmt.Sprint(days) != "[1 3 5]" {
+		t.Fatalf("weekdays %v", days)
+	}
+	// Each day is expanded into its own weekly occurrences.
+	w := week(t, g, sch.Id, g.Today().AddDate(0, 0, 7))
+	seen := map[int]bool{}
+	for _, s := range w.Sessions {
+		if s.TemplateId != nil && s.StartLocal == "18:30" {
+			seen[schedule.ISOWeekday(s.LocalDate.Time)] = true
+		}
+	}
+	if len(seen) != 3 || !seen[1] || !seen[3] || !seen[5] {
+		t.Fatalf("occurrences next week on %v", seen)
+	}
+
+	// A single weekday still works as before.
+	g.Env.Do("POST", g.A("/templates"), body(map[string]any{"weekday": 2}), g.AdminTok).Expect(t, 201).JSON(t, &tpl)
+	if tpl.Weekday != 2 || count() != 4 {
+		t.Fatalf("single weekday %+v, %d templates", tpl, count())
+	}
+	// Archived activity: nothing created for any day.
+	g.Env.Do("PATCH", g.A("/activities/%d", act.Id), map[string]any{"active": false}, g.AdminTok).Expect(t, 200)
+	g.Env.Do("POST", g.A("/templates"), body(map[string]any{"weekdays": []int{6, 7}}), g.AdminTok).ExpectError(t, 409, "activity_archived")
+	if n := count(); n != 4 {
+		t.Fatalf("%d templates after archived activity", n)
+	}
+}
+
 func TestSessionsCancelDeleteRoster(t *testing.T) {
 	t.Parallel()
 	env := apitest.New(t, sharedDB)
