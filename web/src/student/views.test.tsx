@@ -56,7 +56,7 @@ describe('Agenda', () => {
 
   it('empty week', () => {
     renderAgenda([])
-    expect(screen.getByText('No hay clases para estos días.')).toBeInTheDocument()
+    expect(screen.getByText(/No hay clases para estos días\./)).toBeInTheDocument()
   })
 
   it('speaks English', () => {
@@ -102,6 +102,6 @@ describe('BookingList', () => {
 
   it('empty', () => {
     render(<BookingList tz={TZ} today="2026-12-08" now={NOW} busy={new Set()} onCancel={vi.fn()} bookings={[]} />)
-    expect(screen.getByText('Todavía no tenés turnos reservados.')).toBeInTheDocument()
+    expect(screen.getByText(/Todavía no tenés turnos reservados\./)).toBeInTheDocument()
   })
 })
