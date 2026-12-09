@@ -149,7 +149,9 @@ type StudentChange struct {
 // (membership, user)), a new membership is created for the new user, bookings move to it and
 // the old one is deleted, so the returned Person may have a new id.
 func (s *Service) UpdateStudent(ctx context.Context, a Actor, id uint64, ch StudentChange) (Person, error) {
+	out := id // the closure may run again: never overwrite id itself
 	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+		out = id
 		m, err := q.PeopleGetStudentForUpdate(ctx, store.PeopleGetStudentForUpdateParams{GymID: a.Gym.ID, ID: id})
 		if err != nil {
 			return notFound(err, ErrStudentNotFound)
@@ -176,7 +178,7 @@ func (s *Service) UpdateStudent(ctx context.Context, a Actor, id uint64, ch Stud
 				if newID != m.ID {
 					data["new_membership_id"] = newID
 				}
-				id = newID
+				out = newID
 			}
 		}
 		if len(data) == 0 {
@@ -187,7 +189,7 @@ func (s *Service) UpdateStudent(ctx context.Context, a Actor, id uint64, ch Stud
 	if err != nil {
 		return Person{}, err
 	}
-	return s.GetStudent(ctx, a.Gym.ID, id)
+	return s.GetStudent(ctx, a.Gym.ID, out)
 }
 
 func (s *Service) movePhone(ctx context.Context, q *store.Queries, a Actor, m store.Membership, phone string) (uint64, error) {

@@ -76,7 +76,9 @@ func New(t testing.TB, db ...*sql.DB) *Env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	// Server errors (the real cause behind a 500 "internal") always reach stderr, which go test shows for a
+	// failing package; DT_TEST_LOG=1 prints every log line.
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 	if os.Getenv("DT_TEST_LOG") != "" {
 		log = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}

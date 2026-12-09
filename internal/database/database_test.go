@@ -2,8 +2,11 @@ package database_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
 
 	"dondeturno/internal/database"
 	"dondeturno/internal/testdb"
@@ -85,4 +88,29 @@ func TestSchemaConstraints(t *testing.T) {
 	mustExec(ins, gA, s, mA, u) // cancelled rows never collide
 	mustExec("UPDATE bookings SET status='cancelled' WHERE session_id=? AND status='booked'", s)
 	mustExec(ins, gA, s, mA, u)
+}
+
+func TestRetryDeadlock(t *testing.T) {
+	ctx := context.Background()
+	deadlock := fmt.Errorf("insert: %w", &mysql.MySQLError{Number: 1213, Message: "Deadlock found"})
+	calls := 0
+	err := database.RetryDeadlock(ctx, func() error {
+		calls++
+		if calls < 3 {
+			return deadlock
+		}
+		return nil
+	})
+	if err != nil || calls != 3 {
+		t.Fatalf("recovering deadlock: err %v after %d calls", err, calls)
+	}
+	calls = 0
+	if err := database.RetryDeadlock(ctx, func() error { calls++; return deadlock }); !database.IsDeadlock(err) || calls != 4 {
+		t.Fatalf("lasting deadlock: err %v after %d calls", err, calls)
+	}
+	calls = 0
+	other := &mysql.MySQLError{Number: 1062, Message: "Duplicate entry"}
+	if err := database.RetryDeadlock(ctx, func() error { calls++; return other }); err != other || calls != 1 {
+		t.Fatalf("other error: err %v after %d calls", err, calls)
+	}
 }
