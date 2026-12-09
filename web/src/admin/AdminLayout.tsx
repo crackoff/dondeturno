@@ -1,6 +1,6 @@
-// Admin panel (lazy chunk). Layout follows AdminSchedule/AdminStudents (desktop sidebar) and
-// AdminMobile* (phones: header + glass bottom nav). Pages are placeholders for phase 2.
-import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router'
+// Admin panel layout (lazy chunk): desktop sidebar as in AdminSchedule/AdminStudents, phones get the
+// AdminMobile* layout (page header + glass bottom nav). Teachers see the same panel without "Equipo".
+import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { useLogout } from '@/api/auth'
 import { useAuthedMe } from '@/api/me'
@@ -9,38 +9,32 @@ import { GymSuspended, NotFoundScreen } from '@/app/screens'
 import { adminT as t } from '@/i18n/admin'
 import { useDocumentLang } from '@/i18n/locale'
 import { formatPhone } from '@/lib/phone'
-import { findStaffMembership, membershipsWithRole } from '@/lib/session'
+import { membershipsWithRole } from '@/lib/session'
 import {
   AppShell,
   Avatar,
-  Button,
-  Card,
-  EmptyState,
   GlassNav,
   GlassNavItemContent,
   glassNavItemClass,
   GymTile,
   IconButton,
   IconCalendar,
+  IconChevronDown,
   IconChevronsUpDown,
   IconLayers,
   IconLogout,
-  IconPlus,
+  IconShieldCheck,
   IconUsers,
   Menu,
+  MenuItem,
   MenuLabel,
   MenuRadioItem,
+  MenuSeparator,
   PageHeader,
   SidebarPerson,
   sidebarItemClass,
 } from '@/ui'
-
-/** Staff membership of the gym in the URL (the route guard already checked it exists). */
-export function useAdminMembership(): Membership | undefined {
-  const me = useAuthedMe()
-  const { slug } = useParams({ strict: false })
-  return slug ? findStaffMembership(me, slug) : undefined
-}
+import { roleLabel, useAdminMembership } from './common'
 
 export function AdminLayout(): ReactElement {
   useDocumentLang('es')
@@ -50,6 +44,7 @@ export function AdminLayout(): ReactElement {
   if (!membership) return <NotFoundScreen />
   if (membership.gym.status === 'suspended') return <GymSuspended membership={membership} locale="es" />
   const slug = membership.gym.slug
+  const isAdmin = membership.role === 'admin'
 
   return (
     <AppShell
@@ -69,6 +64,12 @@ export function AdminLayout(): ReactElement {
             <IconUsers size={20} />
             {t('nav.students')}
           </Link>
+          {isAdmin && (
+            <Link to="/admin/$slug/equipo" params={{ slug }} className={sidebarItemClass}>
+              <IconShieldCheck size={20} />
+              {t('nav.staff')}
+            </Link>
+          )}
         </>
       }
       sidebarFooter={
@@ -84,7 +85,7 @@ export function AdminLayout(): ReactElement {
         />
       }
       mobileNav={
-        <GlassNav label={t('nav.aria')}>
+        <GlassNav label={t('nav.aria')} columns={isAdmin ? 4 : 3}>
           <Link to="/admin/$slug/horarios" params={{ slug }} className={glassNavItemClass}>
             <GlassNavItemContent icon={<IconCalendar size={22} />} label={t('nav.schedule')} />
           </Link>
@@ -94,6 +95,11 @@ export function AdminLayout(): ReactElement {
           <Link to="/admin/$slug/estudiantes" params={{ slug }} className={glassNavItemClass}>
             <GlassNavItemContent icon={<IconUsers size={22} />} label={t('nav.students')} />
           </Link>
+          {isAdmin && (
+            <Link to="/admin/$slug/equipo" params={{ slug }} className={glassNavItemClass}>
+              <GlassNavItemContent icon={<IconShieldCheck size={22} />} label={t('nav.staff')} />
+            </Link>
+          )}
         </GlassNav>
       }
     >
@@ -102,20 +108,46 @@ export function AdminLayout(): ReactElement {
   )
 }
 
-function roleLabel(m: Membership, short = false): string {
-  if (m.role === 'admin') return t(short ? 'role.adminShort' : 'role.admin')
-  return t(short ? 'role.teacherShort' : 'role.teacher')
+/** Staff memberships, one per gym (admin preferred), for the gym switcher. */
+function staffGyms(memberships: Membership[]): Membership[] {
+  const out: Membership[] = []
+  for (const m of memberships) {
+    const i = out.findIndex((x) => x.gym.id === m.gym.id)
+    if (i === -1) out.push(m)
+    else if (m.role === 'admin') out[i] = m
+  }
+  return out
+}
+
+function GymMenuItems({ membership, onPick }: { membership: Membership; onPick: () => void }): ReactElement {
+  const me = useAuthedMe()
+  const navigate = useNavigate()
+  const gyms = staffGyms(membershipsWithRole(me, ['admin', 'teacher']))
+  return (
+    <>
+      <MenuLabel>{t('gym.switchTitle')}</MenuLabel>
+      {gyms.map((m) => (
+        <MenuRadioItem
+          key={m.id}
+          checked={m.gym.id === membership.gym.id}
+          leading={<GymTile name={m.gym.name} color={m.gym.color} logoUrl={m.gym.logo_url} size={32} />}
+          title={m.gym.name}
+          subtitle={roleLabel(m)}
+          onClick={() => {
+            onPick()
+            void navigate({ to: '/admin/$slug/horarios', params: { slug: m.gym.slug } })
+          }}
+        />
+      ))}
+    </>
+  )
 }
 
 /** Sidebar gym button; opens a menu when the person is staff in more than one gym. */
 function GymSwitcher({ membership }: { membership: Membership }): ReactElement {
   const me = useAuthedMe()
-  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const gyms = membershipsWithRole(me, ['admin', 'teacher']).filter(
-    (m, i, all) => all.findIndex((x) => x.gym.id === m.gym.id) === i,
-  )
-  const canSwitch = gyms.length > 1
+  const canSwitch = staffGyms(membershipsWithRole(me, ['admin', 'teacher'])).length > 1
   return (
     <>
       <button
@@ -140,93 +172,64 @@ function GymSwitcher({ membership }: { membership: Membership }): ReactElement {
         label={t('gym.switchTitle')}
         className="top-[76px] left-3.5 w-[260px]"
       >
-        <MenuLabel>{t('gym.switchTitle')}</MenuLabel>
-        {gyms.map((m) => (
-          <MenuRadioItem
-            key={m.id}
-            checked={m.gym.id === membership.gym.id}
-            leading={<GymTile name={m.gym.name} color={m.gym.color} logoUrl={m.gym.logo_url} size={32} />}
-            title={m.gym.name}
-            subtitle={roleLabel(m)}
-            onClick={() => {
-              setOpen(false)
-              void navigate({ to: '/admin/$slug/horarios', params: { slug: m.gym.slug } })
-            }}
-          />
-        ))}
+        <GymMenuItems membership={membership} onPick={() => setOpen(false)} />
       </Menu>
     </>
   )
 }
 
-function AdminPage({
+/**
+ * Page header of the admin pages. On phones the eyebrow ("Náutico Ribera · Admin") opens the account
+ * menu (switch gym, log out), since there is no sidebar there.
+ */
+export function AdminPageHeader({
+  membership,
   title,
-  intro,
-  action,
-  mobileActionLabel,
+  description,
+  actions,
+  mobileAction,
 }: {
-  title: string
-  intro: string
-  action: ReactNode
-  mobileActionLabel: string
+  membership: Membership
+  title: ReactNode
+  description?: ReactNode
+  actions?: ReactNode
+  mobileAction?: ReactNode
 }): ReactElement {
-  const membership = useAdminMembership()
+  const logout = useLogout()
+  const [open, setOpen] = useState(false)
   return (
     <>
       <PageHeader
         title={title}
-        description={intro}
-        eyebrow={membership ? `${membership.gym.name} · ${roleLabel(membership, true)}` : undefined}
-        actions={action}
-        mobileAction={
-          <IconButton label={mobileActionLabel} variant="primary">
-            <IconPlus size={22} />
-          </IconButton>
+        description={description}
+        actions={actions}
+        mobileAction={mobileAction}
+        eyebrow={
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-label={t('account.menu')}
+            onClick={() => setOpen(true)}
+            className="-mx-1 inline-flex items-center gap-1 rounded-lg border-0 bg-transparent px-1 py-0.5 text-[13px] font-medium text-tx3"
+          >
+            {membership.gym.name} · {roleLabel(membership, true)}
+            <IconChevronDown size={14} />
+          </button>
         }
       />
-      <Card>
-        <EmptyState>{t('placeholder.text')}</EmptyState>
-      </Card>
+      <Menu
+        open={open}
+        onClose={() => setOpen(false)}
+        closeLabel={t('close')}
+        label={t('account.menu')}
+        className="top-[52px] left-4 w-[min(300px,calc(100%-32px))]"
+      >
+        <GymMenuItems membership={membership} onPick={() => setOpen(false)} />
+        <MenuSeparator />
+        <MenuItem icon={<IconLogout size={20} />} tone="danger" disabled={logout.isPending} onClick={() => logout.mutate()}>
+          {t('logout')}
+        </MenuItem>
+      </Menu>
     </>
-  )
-}
-
-export function SchedulePage(): ReactElement {
-  return (
-    <AdminPage
-      title={t('schedule.title')}
-      intro={t('schedule.intro')}
-      mobileActionLabel={t('schedule.addClass')}
-      action={
-        <>
-          <Button variant="secondary" icon={<IconPlus size={18} strokeWidth={2} />}>
-            {t('schedule.new')}
-          </Button>
-          <Button icon={<IconPlus size={18} />}>{t('schedule.addClass')}</Button>
-        </>
-      }
-    />
-  )
-}
-
-export function ActivitiesPage(): ReactElement {
-  return (
-    <AdminPage
-      title={t('activities.title')}
-      intro={t('activities.intro')}
-      mobileActionLabel={t('activities.new')}
-      action={<Button icon={<IconPlus size={18} />}>{t('activities.new')}</Button>}
-    />
-  )
-}
-
-export function StudentsPage(): ReactElement {
-  return (
-    <AdminPage
-      title={t('students.title')}
-      intro={t('students.intro')}
-      mobileActionLabel={t('students.add')}
-      action={<Button icon={<IconPlus size={18} />}>{t('students.add')}</Button>}
-    />
   )
 }
