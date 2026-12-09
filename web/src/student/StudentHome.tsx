@@ -1,39 +1,23 @@
-// Student app shell (placeholder for phase 2): glass header, empty calendar, glass bottom nav and the
-// "Cuenta" menu with language switch, gyms and logout, following the Main / StudentMenu artboards.
-import { useNavigate, useParams } from '@tanstack/react-router'
-import { useEffect, useState, type ReactElement } from 'react'
+// Student app (Main, StudentMenu, StudentHold artboards): week calendar with booking, "Turnos" (upcoming
+// bookings), and the "Cuenta" menu. The gym comes from `/g/$gymSlug` or, on `/`, the last gym used.
+import { useMutationState } from '@tanstack/react-query'
+import { useParams } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement } from 'react'
 import { useLogout } from '@/api/auth'
-import { useAuthedMe, useChangeLocale } from '@/api/me'
+import { useAuthedMe } from '@/api/me'
 import type { Me, Membership } from '@/api/types'
 import { GymSuspended } from '@/app/screens'
-import type { Locale } from '@/i18n/core'
-import { formatMonthYear } from '@/i18n/format'
+import { dayKey, formatDayShort, formatTimeRange } from '@/i18n/format'
 import { useDocumentLang, useLocale } from '@/i18n/locale'
 import { useStudentT } from '@/i18n/student'
-import { formatPhone } from '@/lib/phone'
-import { defaultStudentMembership, findStudentMembership, membershipsWithRole, rememberLastGym } from '@/lib/session'
-import {
-  Alert,
-  Avatar,
-  Button,
-  EmptyState,
-  GlassCard,
-  GlassNav,
-  GlassNavButton,
-  GymTile,
-  IconCalendar,
-  IconCalendarCheck,
-  IconCamera,
-  IconExit,
-  IconGlobe,
-  Menu,
-  MenuItem,
-  MenuLabel,
-  MenuRadioItem,
-  MenuSeparator,
-  MessageScreen,
-  Segmented,
-} from '@/ui'
+import { defaultStudentMembership, findStudentMembership, rememberLastGym } from '@/lib/session'
+import { Alert, Avatar, Button, Dialog, GlassNav, GlassNavButton, IconCalendar, IconCalendarCheck, MessageScreen, toast } from '@/ui'
+import { AccountMenu } from './AccountMenu'
+import { studentErrorText, studentKeys, useBooking, useCalendar, useMyBookings, usePhotoDelete, usePhotoUpload, type BookingVars } from './api'
+import { addDays, weekDays, weekStart, type DayKey } from './dates'
+import { useNow } from './useNow'
+import { WeekHeader } from './WeekHeader'
+import { Agenda, BookingList, ErrorState, LoadingState, type CancelTarget } from './views'
 
 type View = 'all' | 'mine'
 
@@ -66,42 +50,139 @@ export function StudentHome(): ReactElement {
     )
   }
   if (membership.gym.status === 'suspended') return <GymSuspended membership={membership} locale={locale} />
-  return <StudentShell me={me} membership={membership} />
+  return <StudentShell key={membership.id} me={me} membership={membership} />
 }
 
 function StudentShell({ me, membership }: { me: Me; membership: Membership }): ReactElement {
   const t = useStudentT()
   const locale = useLocale()
+  const gym = membership.gym
+  const slug = gym.slug
+  const now = useNow()
+  const today = dayKey(now, gym.timezone)
+
   const [view, setView] = useState<View>('all')
   const [menuOpen, setMenuOpen] = useState(false)
-  const gym = membership.gym
+  const [selected, setSelected] = useState<DayKey>(today)
+  const [cancelTarget, setCancelTarget] = useState<CancelTarget | null>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
+
+  const days = weekDays(selected)
+  const from = days[0] ?? selected
+  const to = days[6] ?? selected
+  const calendar = useCalendar(slug, from, to)
+  const myBookings = useMyBookings(slug)
+  const booking = useBooking(slug, gym.name)
+  const photoUpload = usePhotoUpload()
+  const photoDelete = usePhotoDelete()
+
+  const pendingIds = useMutationState({
+    filters: { mutationKey: [...studentKeys.gym(slug), 'booking'], status: 'pending' },
+    select: (m) => (m.state.variables as BookingVars | undefined)?.sessionId,
+  })
+  const busy = useMemo(() => new Set(pendingIds.filter((id): id is number => typeof id === 'number')), [pendingIds])
+
+  const tz = calendar.data?.timezone ?? gym.timezone
+  const membershipStatus = calendar.data?.membership_status ?? membership.status
+  const sessions = calendar.data?.sessions
+  const busyDays = useMemo(() => new Set((sessions ?? []).map((s) => dayKey(s.starts_at, tz))), [sessions, tz])
+  const visible = useMemo(() => (sessions ?? []).filter((s) => dayKey(s.starts_at, tz) >= selected), [sessions, tz, selected])
+  const bookedCount = myBookings.data?.bookings.length ?? 0
+  const currentWeek = weekStart(today)
+  const canGoBack = from > currentWeek
+
+  const goWeek = (delta: number): void => {
+    const start = addDays(from, delta * 7)
+    setSelected(start <= today && today <= addDays(start, 6) ? today : start)
+  }
+
+  const pickDay = (d: DayKey): void => {
+    setSelected(d)
+    setView('all')
+  }
+
+  const pickPhoto = (): void => {
+    setMenuOpen(false)
+    photoInput.current?.click()
+  }
+
+  const onPhotoChosen = (e: ChangeEvent<HTMLInputElement>): void => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    photoUpload.mutate(file, {
+      onSuccess: () => toast(t('photo.saved'), { tone: 'success' }),
+      onError: (err) => toast(studentErrorText(err, locale), { tone: 'danger' }),
+    })
+  }
+
+  const removePhoto = (): void => {
+    setMenuOpen(false)
+    photoDelete.mutate(undefined, {
+      onSuccess: () => toast(t('photo.removed'), { tone: 'success' }),
+      onError: (err) => toast(studentErrorText(err, locale), { tone: 'danger' }),
+    })
+  }
+
+  const confirmCancel = (): void => {
+    if (!cancelTarget) return
+    booking.mutate({ sessionId: cancelTarget.sessionId, book: false }, { onSuccess: () => toast(t('cancel.done'), { tone: 'success' }) })
+    setCancelTarget(null)
+  }
 
   return (
     <div className="relative mx-auto min-h-dvh max-w-[480px]">
-      <GlassCard className="fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-10 mx-auto max-w-[456px] p-2">
-        <div className="flex items-center gap-2.5 pl-1">
-          <GymTile name={gym.name} color={gym.color} logoUrl={gym.logo_url} size={36} />
-          <div className="min-w-0 flex-1">
-            <h1 className="m-0 truncate text-[19px] leading-[1.2] font-bold">{gym.name}</h1>
-            <div className="mt-px text-[13px] text-tx2">{formatMonthYear(new Date(), gym.timezone, locale)}</div>
-          </div>
-        </div>
-      </GlassCard>
+      <WeekHeader
+        gym={gym}
+        days={days}
+        selected={selected}
+        today={today}
+        busyDays={busyDays}
+        canGoBack={canGoBack}
+        onSelect={pickDay}
+        onPrev={() => goWeek(-1)}
+        onNext={() => goWeek(1)}
+      />
 
-      <main className="px-5 pt-[96px] pb-[116px]">
-        {membership.status === 'hold' && (
+      <main className="px-5 pt-[calc(128px+max(12px,env(safe-area-inset-top)))] pb-[calc(94px+max(22px,env(safe-area-inset-bottom)))]">
+        {membershipStatus === 'hold' && (
           <Alert tone="warn" title={t('hold.title')} className="mt-3">
             {t('hold.text')}
           </Alert>
         )}
         {view === 'all' ? (
-          <EmptyState title={t('placeholder.title')}>{t('placeholder.text')}</EmptyState>
+          calendar.isPending ? (
+            <LoadingState label={t('calendar.loading')} />
+          ) : calendar.isError ? (
+            <ErrorState
+              text={t('calendar.error')}
+              detail={studentErrorText(calendar.error, locale)}
+              retryLabel={t('calendar.retry')}
+              onRetry={() => void calendar.refetch()}
+            />
+          ) : (
+            <Agenda
+              sessions={visible}
+              tz={tz}
+              today={today}
+              now={now}
+              membershipStatus={membershipStatus}
+              busy={busy}
+              onBook={(s) => booking.mutate({ sessionId: s.id, book: true, session: s })}
+              onCancel={setCancelTarget}
+            />
+          )
+        ) : myBookings.isPending ? (
+          <LoadingState label={t('bookings.loading')} />
+        ) : myBookings.isError ? (
+          <ErrorState
+            text={t('bookings.error')}
+            detail={studentErrorText(myBookings.error, locale)}
+            retryLabel={t('calendar.retry')}
+            onRetry={() => void myBookings.refetch()}
+          />
         ) : (
-          <EmptyState>
-            {t('bookings.empty1')}
-            <br />
-            {t('bookings.empty2')}
-          </EmptyState>
+          <BookingList bookings={myBookings.data.bookings} tz={tz} today={today} now={now} busy={busy} onCancel={setCancelTarget} />
         )}
       </main>
 
@@ -116,10 +197,10 @@ function StudentShell({ me, membership }: { me: Me; membership: Membership }): R
         <GlassNavButton
           active={view === 'mine' && !menuOpen}
           aria-pressed={view === 'mine'}
-          aria-label={t('nav.bookingsAria', { n: 0 })}
+          aria-label={t('nav.bookingsAria', { n: bookedCount })}
           icon={<IconCalendarCheck size={22} />}
           label={t('nav.bookings')}
-          count={0}
+          count={bookedCount}
           onClick={() => setView('mine')}
         />
         <GlassNavButton
@@ -133,69 +214,43 @@ function StudentShell({ me, membership }: { me: Me; membership: Membership }): R
         />
       </GlassNav>
 
-      <AccountMenu open={menuOpen} onClose={() => setMenuOpen(false)} me={me} membership={membership} />
+      <AccountMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        me={me}
+        membership={membership}
+        photoBusy={photoUpload.isPending || photoDelete.isPending}
+        onPickPhoto={pickPhoto}
+        onRemovePhoto={removePhoto}
+      />
+      <input ref={photoInput} type="file" accept="image/*" hidden onChange={onPhotoChosen} />
+
+      <Dialog
+        open={cancelTarget !== null}
+        onClose={() => setCancelTarget(null)}
+        title={t('cancel.title')}
+        closeLabel={t('cancel.close')}
+        variant="sheet"
+        footer={
+          <>
+            <Button variant="outline" className="flex-1" onClick={() => setCancelTarget(null)}>
+              {t('cancel.keep')}
+            </Button>
+            <Button variant="danger" className="flex-1" onClick={confirmCancel}>
+              {t('cancel.confirm')}
+            </Button>
+          </>
+        }
+      >
+        {cancelTarget && (
+          <p className="m-0 text-[15px] leading-normal text-tx2">
+            {t('cancel.text', {
+              name: cancelTarget.name,
+              when: `${formatDayShort(cancelTarget.startsAt, tz, locale)} · ${formatTimeRange(cancelTarget.startsAt, cancelTarget.endsAt, tz, locale)}`,
+            })}
+          </p>
+        )}
+      </Dialog>
     </div>
-  )
-}
-
-function AccountMenu({ open, onClose, me, membership }: { open: boolean; onClose: () => void; me: Me; membership: Membership }): ReactElement | null {
-  const t = useStudentT()
-  const locale = useLocale()
-  const changeLocale = useChangeLocale()
-  const logout = useLogout()
-  const navigate = useNavigate()
-  const schools = membershipsWithRole(me, ['student'])
-
-  return (
-    <Menu
-      open={open}
-      onClose={onClose}
-      closeLabel={t('menu.close')}
-      label={t('nav.account')}
-      className="right-[max(16px,calc(50%_-_171px))] bottom-[max(102px,calc(env(safe-area-inset-bottom)_+_80px))] w-[300px] max-w-[calc(100%-32px)]"
-    >
-      <div className="flex items-center gap-3 px-2.5 pt-2 pb-2.5">
-        <Avatar name={membership.full_name} photoUrl={me.user.photo_url} size={44} tone="accent" />
-        <div className="min-w-0">
-          <div className="text-[15px] font-semibold">{membership.full_name}</div>
-          <div className="truncate text-[13px] text-tx3 tabular-nums">{formatPhone(me.user.phone)}</div>
-        </div>
-      </div>
-      <MenuItem icon={<IconCamera size={20} />} onClick={onClose}>
-        {t('menu.photo')}
-      </MenuItem>
-      <div role="group" aria-label={t('menu.language')} className="flex min-h-[52px] items-center gap-3 pr-1 pl-2.5">
-        <IconGlobe size={20} className="shrink-0 text-tx2" />
-        <span className="min-w-0 flex-1 text-sm font-medium">{t('menu.language')}</span>
-        <Segmented<Locale>
-          variant="accent"
-          label={t('menu.language')}
-          value={locale}
-          onChange={(l) => changeLocale.mutate(l)}
-          options={[
-            { value: 'es', label: 'Español', lang: 'es' },
-            { value: 'en', label: 'English', lang: 'en' },
-          ]}
-        />
-      </div>
-      <MenuSeparator />
-      <MenuLabel>{t('menu.schools')}</MenuLabel>
-      {schools.map((m) => (
-        <MenuRadioItem
-          key={m.id}
-          checked={m.id === membership.id}
-          leading={<GymTile name={m.gym.name} color={m.gym.color} logoUrl={m.gym.logo_url} size={32} />}
-          title={m.gym.name}
-          onClick={() => {
-            onClose()
-            void navigate({ to: '/g/$gymSlug', params: { gymSlug: m.gym.slug } })
-          }}
-        />
-      ))}
-      <MenuSeparator />
-      <MenuItem tone="danger" icon={<IconExit size={20} />} disabled={logout.isPending} onClick={() => logout.mutate()}>
-        {t('menu.logout')}
-      </MenuItem>
-    </Menu>
   )
 }
