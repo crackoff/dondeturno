@@ -43,6 +43,11 @@ function group(digits: string, sizes: number[]): string {
   return out.join(' ')
 }
 
+/** WhatsApp chat with this number (opens the app on phones, WhatsApp Web on computers). */
+export function whatsAppUrl(e164: string): string {
+  return `https://wa.me/${phoneDigits(e164)}`
+}
+
 /** E.164 for display: "+598 99 123 456", "+54 9 11 5555-0142", "+55 11 91234-5678". Unknown → unchanged. */
 export function formatPhone(e164: string): string {
   const d = phoneDigits(e164)

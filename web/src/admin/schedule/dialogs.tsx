@@ -1,61 +1,42 @@
-// Roster of a session ("Anotados") and "Cancelar esta fecha".
+// A booked student row ("Anotados") and "Cancelar esta fecha".
 import { useState, type ReactElement } from 'react'
 import { adminT as t } from '@/i18n/admin'
-import { formatPhone } from '@/lib/phone'
-import { Alert, Avatar, Button, Dialog, Label, StatusPill, Textarea, toast } from '@/ui'
-import { useCancelSession, useRoster, type AdminSession, type RosterEntry } from '../api'
-import { LoadState } from '../common'
+import { formatPhone, whatsAppUrl } from '@/lib/phone'
+import { Alert, Avatar, Button, Dialog, IconWhatsApp, Label, StatusPill, Textarea, toast } from '@/ui'
+import { useCancelSession, type AdminSession, type RosterEntry } from '../api'
 import { dateShort } from '../lib/dates'
 import { useAdminErrorText } from '../lib/errors'
 
-export function RosterRow({ entry, size = 28 }: { entry: RosterEntry; size?: number }): ReactElement {
+/**
+ * One booked student: name, phone (tap to call) and a WhatsApp button, so staff can reach
+ * someone who is late without leaving the schedule.
+ */
+export function RosterRow({ entry, size = 36 }: { entry: RosterEntry; size?: number }): ReactElement {
   const hold = entry.membership_status === 'hold'
+  const whatsApp = t('roster.whatsapp', { name: entry.full_name })
   return (
-    <div className="flex min-h-9 items-center gap-2.5">
+    <div className="flex min-h-12 items-center gap-2.5 py-1">
       <Avatar name={entry.full_name} photoUrl={entry.photo_url} size={size} tone={hold ? 'warn' : 'neutral'} />
-      <span className="min-w-0 flex-1 truncate text-sm">{entry.full_name}</span>
-      {hold && <StatusPill tone="warn">{t('roster.hold')}</StatusPill>}
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-semibold">{entry.full_name}</span>
+          {hold && <StatusPill tone="warn">{t('roster.hold')}</StatusPill>}
+        </span>
+        <a href={`tel:${entry.phone}`} className="block w-fit text-[13px] text-tx2 tabular-nums no-underline hover:text-ac">
+          {formatPhone(entry.phone)}
+        </a>
+      </span>
+      <a
+        href={whatsAppUrl(entry.phone)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={whatsApp}
+        title={whatsApp}
+        className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-bd text-[#1DAA61] no-underline hover:bg-sf2"
+      >
+        <IconWhatsApp size={20} />
+      </a>
     </div>
-  )
-}
-
-export function RosterDialog({ slug, session, onClose }: { slug: string; session: AdminSession; onClose: () => void }): ReactElement {
-  const roster = useRoster(slug, session.id)
-  const list = roster.data?.students ?? []
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      variant="sheet"
-      closeLabel={t('close')}
-      title={
-        <>
-          {t('roster.title', { name: session.activity.name, date: dateShort(session.local_date) })}
-          <span className="mt-0.5 block font-sans text-[13px] font-normal text-tx3">
-            {session.start_local}–{session.end_local} · {t('roster.count', { n: session.booked_count, cap: session.capacity })}
-          </span>
-        </>
-      }
-    >
-      {roster.isPending || roster.isError ? (
-        <LoadState error={roster.error} onRetry={() => void roster.refetch()} className="py-8" />
-      ) : list.length === 0 ? (
-        <p className="m-0 text-sm text-tx3">{t('classForm.rosterEmpty')}</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {list.map((e) => (
-            <li key={e.booking_id} className="flex items-center gap-3 border-t border-bd py-2 first:border-t-0">
-              <Avatar name={e.full_name} photoUrl={e.photo_url} size={36} tone={e.membership_status === 'hold' ? 'warn' : 'neutral'} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{e.full_name}</span>
-                <span className="block text-xs text-tx3 tabular-nums">{formatPhone(e.phone)}</span>
-              </span>
-              {e.membership_status === 'hold' && <StatusPill tone="warn">{t('roster.hold')}</StatusPill>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Dialog>
   )
 }
 
