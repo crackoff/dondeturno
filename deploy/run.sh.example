@@ -1,0 +1,44 @@
+#!/bin/sh
+# DondeTurno settings and secrets. On the server: /srv/dondeturno/run.sh, mode 700, owner dondeturno.
+# Copy this file, replace every <...> value, then install it with scripts/server-setup.sh.
+# <db-password> may stay as is: server-setup.sh fills in the generated MariaDB password.
+# Keep the filled-in copy out of the repository.
+
+# Environment name: production on the server.
+export DT_ENV=production
+# Public base URL, used in SMS links.
+export DT_PUBLIC_URL=https://dondeturno.app
+# Public HTTPS listener (Cloudflare connects here).
+export DT_LISTEN=:443
+# Local plain-HTTP listener for /healthz and /readyz; never expose it.
+export DT_HEALTH_LISTEN=127.0.0.1:8081
+# Cloudflare Origin certificate.
+export DT_TLS_CERT=/srv/dondeturno/tls/origin.pem
+# Private key of the Origin certificate.
+export DT_TLS_KEY=/srv/dondeturno/tls/origin-key.pem
+# Cloudflare Authenticated Origin Pulls CA; clients without a cert signed by it are refused.
+export DT_TLS_CLIENT_CA=/srv/dondeturno/tls/cf-origin-pull-ca.pem
+# MariaDB over the local socket; user and database dondeturno.
+export DT_DB_DSN='dondeturno:<db-password>@unix(/run/mysqld/mysqld.sock)/dondeturno?parseTime=true&loc=UTC&charset=utf8mb4&collation=utf8mb4_unicode_520_ci'
+# SMS provider: twilio in production (console only prints links to the log).
+export DT_SMS_PROVIDER=twilio
+# Twilio Account SID (AC...).
+export DT_TWILIO_ACCOUNT_SID='<twilio-account-sid>'
+# Twilio Auth Token.
+export DT_TWILIO_AUTH_TOKEN='<twilio-auth-token>'
+# Sender: a Twilio phone number in E.164 (+1...) or a Messaging Service SID (MG...).
+export DT_TWILIO_FROM='<twilio-from>'
+# Cloudflare account ID that owns the R2 buckets.
+export DT_R2_ACCOUNT_ID='<r2-account-id>'
+# R2 API token access key ID (read/write on both buckets).
+export DT_R2_ACCESS_KEY_ID='<r2-access-key-id>'
+# R2 API token secret access key.
+export DT_R2_SECRET_ACCESS_KEY='<r2-secret-access-key>'
+# R2 bucket for profile photos.
+export DT_R2_MEDIA_BUCKET=dondeturno-media
+# R2 bucket for nightly database dumps.
+export DT_R2_BACKUP_BUCKET=dondeturno-backups
+# Public URL of the media bucket (R2 custom domain).
+export DT_MEDIA_URL=https://media.dondeturno.app
+
+exec /srv/dondeturno/dondeturno "$@"

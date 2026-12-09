@@ -1,0 +1,10 @@
+# run from internal/api: go generate ./internal/api
+package: api
+output: gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: true
+output-options:
+  skip-prune: true

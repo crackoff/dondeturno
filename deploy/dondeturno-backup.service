@@ -1,0 +1,13 @@
+[Unit]
+Description=dondeturno nightly backup
+After=network.target mariadb.service
+
+[Service]
+Type=oneshot
+User=dondeturno
+ExecStart=/srv/dondeturno/run.sh backup
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/dondeturno
+PrivateTmp=true

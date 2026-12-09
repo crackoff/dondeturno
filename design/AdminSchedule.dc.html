@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Admin — Horarios</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dt{--bg:#F5F7F9;--sf:#FFFFFF;--sf2:#EDF1F4;--tx:#0F1A24;--tx2:#44505C;--tx3:#5F6B79;--bd:#DFE5EA;--ac:#0A6E69;--acfg:#FFFFFF;--acs:#E1F2F0;--wbg:#FFF3E2;--wtx:#874A00;--wbd:#F3D5A8;--dng:#B42318;color-scheme:light;font-family:Inter,system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+.dt.dark{--bg:#0B1117;--sf:#131B23;--sf2:#1B252F;--tx:#E7EDF2;--tx2:#B1BDC8;--tx3:#8A99A8;--bd:#27333E;--ac:#2BB5AC;--acfg:#04211F;--acs:#123331;--wbg:#2A1E0D;--wtx:#F3B76A;--wbd:#4A3415;--dng:#FF8A7A;color-scheme:dark}
+.dt h1,.dt h2{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em}
+.dt button,.dt input,.dt select,.dt textarea{font-family:inherit}
+.dt a{text-decoration:none}
+.dt .fld{width:100%;height:44px;box-sizing:border-box;padding:0 12px;border:1px solid var(--bd);border-radius:12px;background:var(--sf);color:var(--tx);font-size:14px;outline:none;appearance:none}
+.dt .lbl{display:block;font-size:13px;font-weight:600;color:var(--tx2);margin-bottom:6px}
+a{color:var(--ac)}a:hover{color:var(--tx)}
+</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 1180px; display: flex; flex-wrap: wrap; align-items: stretch">
+
+  <aside style="flex: 1 1 232px; box-sizing: border-box; background: var(--sf); border-right: 1px solid var(--bd); padding: 20px 14px; display: flex; flex-direction: column; gap: 24px">
+    <button type="button" aria-label="Cambiar de gimnasio" style="display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 1px solid var(--bd); border-radius: 14px; background: var(--bg); color: var(--tx); cursor: pointer; text-align: left">
+      <span style="width: 36px; height: 36px; border-radius: 10px; background: var(--ac); color: var(--acfg); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v10h7z"></path><path d="M10 6.5 5 13h5"></path><path d="M3 17.5c1.5 0 2-1.2 3.5-1.2s2 1.2 3.5 1.2 2-1.2 3.5-1.2 2 1.2 3.5 1.2 2-1.2 3.5-1.2"></path></svg>
+      </span>
+      <span style="flex: 1; min-width: 0">
+        <span style="display: block; font-size: 14px; font-weight: 600">Náutico Ribera</span>
+        <span style="display: block; font-size: 12px; color: var(--tx3)">Admin del gimnasio</span>
+      </span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--tx3)"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"></path></svg>
+    </button>
+    <nav aria-label="Secciones" style="display: flex; flex-direction: column; gap: 2px">
+      <a href="AdminSchedule.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 12px; background: var(--acs); color: var(--ac); font-size: 14px; font-weight: 600">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>Horarios</a>
+      <a href="AdminActivities.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 12px; color: var(--tx2); font-size: 14px; font-weight: 500">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5z"></path><path d="M3 13l9 5 9-5"></path></svg>Actividades</a>
+      <a href="AdminStudents.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 12px; color: var(--tx2); font-size: 14px; font-weight: 500">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"></path><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"></path></svg>Estudiantes</a>
+    </nav>
+    <div style="flex: 1"></div>
+    <div style="display: flex; align-items: center; gap: 10px; padding: 8px 4px 0; border-top: 1px solid var(--bd)">
+      <span style="width: 36px; height: 36px; border-radius: 18px; background: var(--sf2); color: var(--tx2); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0">LM</span>
+      <span style="flex: 1; min-width: 0">
+        <span style="display: block; font-size: 14px; font-weight: 600">Lucía Méndez</span>
+        <span style="display: block; font-size: 12px; color: var(--tx3); font-variant-numeric: tabular-nums">+598 99 500 100</span>
+      </span>
+      <button type="button" aria-label="Cerrar sesión" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--tx3); display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"></path></svg>
+      </button>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+      <div style="flex: 1 1 360px">
+        <h1 style="margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700">Horarios</h1>
+        <p style="margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--tx2); max-width: 640px">Grillas semanales que ven tus estudiantes. Cada clase se repite todas las semanas, salvo que la marques como única.</p>
+      </div>
+      <button type="button" style="height: 44px; padding: 0 16px; border: 1px solid var(--bd); border-radius: 12px; background: var(--sf); color: var(--tx); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Nuevo horario</button>
+    </div>
+
+    <div role="tablist" aria-label="Horarios del gimnasio" style="display: flex; gap: 4px; border-bottom: 1px solid var(--bd); overflow-x: auto">
+      <button type="button" role="tab" aria-selected="true" style="height: 46px; padding: 0 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid var(--ac); background: transparent; color: var(--tx); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer">Adultos · Verano <span style="padding: 2px 8px; border-radius: 10px; background: var(--acs); color: var(--ac); font-size: 12px">13</span></button>
+      <button type="button" role="tab" aria-selected="false" style="height: 46px; padding: 0 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--tx2); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer">Niñas, niños y adolescentes · Verano <span style="padding: 2px 8px; border-radius: 10px; background: var(--sf2); color: var(--tx2); font-size: 12px">4</span></button>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 6px">
+        <button type="button" aria-label="Semana anterior" style="width: 44px; height: 44px; border: 1px solid var(--bd); border-radius: 12px; background: var(--sf); color: var(--tx2); display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+        <button type="button" aria-label="Semana siguiente" style="width: 44px; height: 44px; border: 1px solid var(--bd); border-radius: 12px; background: var(--sf); color: var(--tx2); display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+        <h2 style="margin: 0 6px 0 8px; font-size: 18px; font-weight: 600">7 – 13 dic 2026</h2>
+        <button type="button" style="height: 36px; padding: 0 12px; border: 1px solid var(--bd); border-radius: 10px; background: transparent; color: var(--tx2); font-size: 13px; font-weight: 600; cursor: pointer">Hoy</button>
+      </div>
+      <span style="flex: 1"></span>
+      <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tx2)"><span style="width: 8px; height: 8px; border-radius: 4px; background: #46A758"></span>Publicado · 1 dic 2026 – 31 mar 2027</span>
+      <button type="button" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--ac); color: var(--acfg); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Agregar clase</button>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section aria-label="Grilla semanal" style="flex: 999 1 640px; min-width: 0; background: var(--sf); border: 1px solid var(--bd); border-radius: 16px; overflow-x: auto">
+        <div style="min-width: 720px">
+          <div style="display: grid; grid-template-columns: 52px repeat(9, minmax(0, 1fr)); border-bottom: 1px solid var(--bd)">
+            <div></div>
+            <sc-for list="{{heads}}" as="h" hint-placeholder-count="7">
+              <div style="grid-column: {{h.col}}; padding: 10px 6px; text-align: center; border-left: 1px solid var(--bd)">
+                <div style="font-size: 12px; font-weight: 500; color: var(--tx3)">{{h.wd}}</div>
+                <div style="margin: 2px auto 0; width: 30px; height: 30px; border-radius: 15px; background: {{h.bg}}; color: {{h.fg}}; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{h.n}}</div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: grid; grid-template-columns: 52px repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(22, 26px); background-image: linear-gradient(var(--bd) 1px, transparent 1px); background-size: 100% 52px">
+            <sc-for list="{{hours}}" as="h" hint-placeholder-count="11">
+              <div style="grid-column: 1; grid-row: {{h.row}} / span 2; padding: 4px 8px 0 0; text-align: right; font-size: 11px; color: var(--tx3); font-variant-numeric: tabular-nums">{{h.t}}</div>
+            </sc-for>
+            <sc-for list="{{cols}}" as="c" hint-placeholder-count="7">
+              <div style="grid-column: {{c.col}}; grid-row: 1 / span 22; border-left: 1px solid var(--bd); background: {{c.bg}}"></div>
+            </sc-for>
+            <sc-for list="{{sessions}}" as="s" hint-placeholder-count="13">
+              <button type="button" onClick="{{s.pick}}" aria-label="{{s.aria}}" aria-pressed="{{s.pressed}}" style="grid-column: {{s.col}}; grid-row: {{s.row}}; margin: 2px 3px; min-width: 0; padding: 5px 7px; border: {{s.border}}; border-radius: 8px; background: color-mix(in srgb, {{s.color}} 18%, var(--sf)); box-shadow: {{s.ring}}; color: var(--tx); text-align: left; display: flex; flex-direction: column; gap: 2px; overflow: hidden; cursor: pointer; z-index: 1">
+                <span style="display: flex; align-items: flex-start; gap: 5px; min-width: 0">
+                  <span style="width: 7px; height: 7px; margin-top: 4px; border-radius: 2px; background: {{s.color}}; flex-shrink: 0"></span>
+                  <span style="font-size: 12px; font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical">{{s.name}}</span>
+                </span>
+                <span style="font-size: 11px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{s.time}}</span>
+                <span style="font-size: 11px; color: var(--tx2); white-space: nowrap">{{s.count}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+
+      <aside aria-label="Editar clase" style="flex: 1 1 320px; box-sizing: border-box; background: var(--sf); border: 1px solid var(--bd); border-radius: 16px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <div style="flex: 1; min-width: 0">
+            <h2 style="margin: 0; font-size: 18px; font-weight: 600">Editar clase</h2>
+            <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 13px; color: var(--tx3)"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{sel.color}}"></span>{{sel.name}} · {{sel.dayName}}</div>
+          </div>
+          <button type="button" aria-label="Cerrar" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--tx3); display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+        </div>
+
+        <div>
+          <label class="lbl" for="se-act">Actividad</label>
+          <div style="position: relative">
+            <span style="position: absolute; left: 13px; top: 18px; width: 9px; height: 9px; border-radius: 3px; background: {{sel.color}}"></span>
+            <select id="se-act" class="fld" value="{{sel.name}}" onChange="{{noop}}" style="padding-left: 32px">
+              <option>Kayak Surf</option><option>Kayak Todes</option><option>Kayak Travesía</option><option>SUP</option><option>Láser</option><option>Pampero</option><option>Windsurf · Wingfoil</option>
+            </select>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; color: var(--tx3); pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+          </div>
+        </div>
+
+        <fieldset style="border: 0; margin: 0; padding: 0">
+          <legend class="lbl" style="padding: 0">Repetición</legend>
+          <div style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--sf2)">
+            <button type="button" onClick="{{setWeekly}}" aria-pressed="{{weeklyOn}}" style="flex: 1; height: 40px; border: 0; border-radius: 9px; background: {{wkBg}}; color: {{wkFg}}; box-shadow: {{wkSh}}; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3"></path><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"></path><path d="M20 13v2a4 4 0 0 1-4 4H4"></path></svg>Cada semana</button>
+            <button type="button" onClick="{{setOnce}}" aria-pressed="{{onceOn}}" style="flex: 1; height: 40px; border: 0; border-radius: 9px; background: {{onBg}}; color: {{onFg}}; box-shadow: {{onSh}}; font-size: 14px; font-weight: 600; cursor: pointer">Una sola vez</button>
+          </div>
+        </fieldset>
+
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+          <sc-if value="{{weekly}}" hint-placeholder-val="{{ true }}">
+            <div>
+              <label class="lbl" for="se-day">Día</label>
+              <div style="position: relative">
+                <select id="se-day" class="fld" value="{{sel.dayName}}" onChange="{{noop}}">
+                  <option>Lunes</option><option>Martes</option><option>Miércoles</option><option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option>
+                </select>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; color: var(--tx3); pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{once}}" hint-placeholder-val="{{ false }}">
+            <div>
+              <label class="lbl" for="se-date">Fecha</label>
+              <input id="se-date" class="fld" type="date" value="{{sel.iso}}" onChange="{{noop}}">
+            </div>
+          </sc-if>
+          <div>
+            <label class="lbl" for="se-cap">Cupo</label>
+            <input id="se-cap" class="fld" type="number" value="{{sel.cap}}" onChange="{{noop}}">
+          </div>
+          <div>
+            <label class="lbl" for="se-from">Empieza</label>
+            <input id="se-from" class="fld" type="time" value="{{sel.from}}" onChange="{{noop}}">
+          </div>
+          <div>
+            <label class="lbl" for="se-to">Termina</label>
+            <input id="se-to" class="fld" type="time" value="{{sel.to}}" onChange="{{noop}}">
+          </div>
+        </div>
+
+        <div style="padding: 10px 12px; border-radius: 12px; background: var(--sf2); font-size: 13px; line-height: 1.45; color: var(--tx2)">{{repText}}</div>
+        <sc-if value="{{weekly}}" hint-placeholder-val="{{ true }}">
+          <button type="button" style="align-self: flex-start; height: 36px; padding: 0; border: 0; background: transparent; color: var(--dng); font-size: 13px; font-weight: 600; cursor: pointer">Cancelar solo la clase del {{sel.dateShort}}</button>
+        </sc-if>
+
+        <div style="border-top: 1px solid var(--bd); padding-top: 14px">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px">
+            <span style="font-size: 13px; font-weight: 600; color: var(--tx2)">Anotados · {{sel.dateShort}}</span>
+            <span style="font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums">{{sel.n}} / {{sel.cap}}</span>
+          </div>
+          <sc-for list="{{roster}}" as="p" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 10px; height: 36px">
+              <span style="width: 28px; height: 28px; border-radius: 14px; background: var(--sf2); color: var(--tx2); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{p.ini}}</span>
+              <span style="font-size: 14px">{{p.name}}</span>
+            </div>
+          </sc-for>
+          <div style="font-size: 13px; color: var(--tx3); padding: 4px 0 0 38px">{{more}}</div>
+        </div>
+
+        <div style="display: flex; gap: 10px; padding-top: 4px">
+          <button type="button" style="height: 44px; padding: 0 14px; border: 1px solid var(--bd); border-radius: 12px; background: transparent; color: var(--dng); font-size: 14px; font-weight: 600; cursor: pointer">Eliminar</button>
+          <button type="button" style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: var(--ac); color: var(--acfg); font-size: 14px; font-weight: 600; cursor: pointer">Guardar cambios</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 'k1', rep: 'weekly' };
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const st = this.state || {};
+    const R = '#E5484D', G = '#46A758', B = '#3E63DD', O = '#F76B15', S = '#0797D6';
+    const days = { lun: ['Lunes', 'lunes', 'lun 7 dic', '2026-12-07'], mar: ['Martes', 'martes', 'mar 8 dic', '2026-12-08'], mie: ['Miércoles', 'miércoles', 'mié 9 dic', '2026-12-09'], jue: ['Jueves', 'jueves', 'jue 10 dic', '2026-12-10'], vie: ['Viernes', 'viernes', 'vie 11 dic', '2026-12-11'], sab: ['Sábado', 'sábados', 'sáb 12 dic', '2026-12-12'], dom: ['Domingo', 'domingos', 'dom 13 dic', '2026-12-13'] };
+    const raw = [
+      ['k1', 'Kayak Surf', R, 'mar', '08:00', '10:00', '3', '1 / span 4', 6, 10],
+      ['s1', 'SUP', G, 'mar', '09:00', '11:00', '4', '3 / span 4', 5, 8],
+      ['l1', 'Láser', B, 'mie', '09:00', '11:00', '5', '3 / span 4', 3, 6],
+      ['w1', 'Windsurf · Wingfoil', S, 'mie', '11:00', '13:00', '5', '7 / span 4', 8, 8],
+      ['t1', 'Kayak Todes', R, 'jue', '08:00', '10:00', '6', '1 / span 4', 6, 12],
+      ['p1', 'Pampero', O, 'jue', '10:00', '11:30', '6', '5 / span 3', 4, 6],
+      ['o1', 'Kayak Travesía', R, 'vie', '17:00', '19:00', '7', '19 / span 4', 5, 10, true],
+      ['s2', 'SUP', G, 'sab', '09:00', '11:00', '8 / span 2', '3 / span 4', 4, 8],
+      ['l2', 'Láser', B, 'sab', '11:00', '13:00', '8 / span 2', '7 / span 4', 2, 6],
+      ['w2', 'Windsurf · Wingfoil', S, 'sab', '14:30', '16:30', '8', '14 / span 4', 2, 8],
+      ['p2', 'Pampero', O, 'sab', '14:30', '16:00', '9', '14 / span 3', 3, 6],
+      ['v2', 'Kayak Travesía', R, 'sab', '16:00', '18:00', '9', '17 / span 4', 2, 10],
+      ['t2', 'Kayak Todes', R, 'dom', '09:30', '11:30', '10', '4 / span 4', 3, 12]
+    ];
+    const selId = st.sel || 'k1';
+    const sessions = raw.map((r) => {
+      const on = r[0] === selId, once = !!r[10];
+      return {
+        name: r[1], color: r[2], col: r[6], row: r[7],
+        time: r[4] + '–' + r[5],
+        count: (once ? 'Única · ' : '') + r[8] + '/' + r[9],
+        aria: r[1] + ', ' + days[r[3]][0] + ' ' + r[4] + ' a ' + r[5] + (once ? ', clase única' : ''),
+        pressed: on ? 'true' : 'false',
+        border: once ? '1.5px dashed var(--tx3)' : '0',
+        ring: on ? '0 0 0 2px var(--ac)' : 'none',
+        pick: () => this.setState({ sel: r[0], rep: once ? 'once' : 'weekly' })
+      };
+    });
+    const r = raw.find((x) => x[0] === selId) || raw[0];
+    const d = days[r[3]];
+    const sel = { name: r[1], color: r[2], dayName: d[0], from: r[4], to: r[5], n: r[8], cap: r[9], dateShort: d[2], iso: d[3] };
+    const weekly = (st.rep || 'weekly') === 'weekly';
+    const people = ['Ana Torres', 'Bruno Díaz', 'Diego Pérez', 'Elena Gómez', 'Gabriela Romero', 'Hernán López', 'Martín Sosa', 'Paula Ríos'];
+    const roster = people.slice(0, Math.min(4, sel.n)).map((p) => ({ name: p, ini: p.split(' ').map((w) => w[0]).join('') }));
+    const seg = (on) => ({ bg: on ? 'var(--sf)' : 'transparent', fg: on ? 'var(--tx)' : 'var(--tx2)', sh: on ? '0 1px 3px rgba(0,0,0,0.14)' : 'none' });
+    const w = seg(weekly), o = seg(!weekly);
+    const heads = [['Lun', 7, '2'], ['Mar', 8, '3 / span 2'], ['Mié', 9, '5'], ['Jue', 10, '6'], ['Vie', 11, '7'], ['Sáb', 12, '8 / span 2'], ['Dom', 13, '10']].map((h) => ({
+      wd: h[0], n: h[1], col: h[2],
+      bg: h[1] === 8 ? 'var(--ac)' : 'transparent', fg: h[1] === 8 ? 'var(--acfg)' : 'var(--tx)'
+    }));
+    const cols = heads.map((h) => ({ col: h.col, bg: h.n === 8 ? 'color-mix(in srgb, var(--ac) 5%, transparent)' : 'transparent' }));
+    const hours = [];
+    for (let i = 0; i < 11; i++) hours.push({ row: 1 + i * 2, t: String(8 + i).padStart(2, '0') + ':00' });
+    return {
+      rootCls: 'dt' + (dark ? ' dark' : ''),
+      heads: heads, cols: cols, hours: hours, sessions: sessions, sel: sel, roster: roster,
+      more: sel.n > 4 ? 'y ' + (sel.n - 4) + ' más · Ver lista completa' : '',
+      weekly: weekly, once: !weekly, weeklyOn: weekly ? 'true' : 'false', onceOn: weekly ? 'false' : 'true',
+      wkBg: w.bg, wkFg: w.fg, wkSh: w.sh, onBg: o.bg, onFg: o.fg, onSh: o.sh,
+      repText: weekly ? 'Se repite todos los ' + d[1] + ', del 1 dic 2026 al 31 mar 2027.' : 'Solo el ' + d[2] + '. No se repite.',
+      setWeekly: () => this.setState({ rep: 'weekly' }),
+      setOnce: () => this.setState({ rep: 'once' }),
+      noop: () => {}
+    };
+  }
+}
+</script>
+</body>
+</html>

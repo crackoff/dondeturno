@@ -1,0 +1,136 @@
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        id: install
+        run: |
+          if [ -f package-lock.json ]; then
+            echo "lockfile=committed" >> "$GITHUB_OUTPUT"
+            npm ci --no-audit --no-fund
+          else
+            echo "lockfile=resolved" >> "$GITHUB_OUTPUT"
+            npm install --no-audit --no-fund
+          fi
+
+      # Generates src/api/schema.d.ts from api/openapi.yaml (also done by pretypecheck/prebuild).
+      - name: API types
+        run: npm run gen:api
+
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload SPA build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: internal/web/dist
+          if-no-files-found: error
+
+      # Until web/package-lock.json is committed, keep the lockfile CI resolved so it can be added to the repo.
+      - name: Upload resolved lockfile
+        if: steps.install.outputs.lockfile == 'resolved'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-package-lock
+          path: web/package-lock.json
+
+  go:
+    needs: web
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      # No database in the DSN: internal/testdb creates and drops dondeturno_test_<random> per run.
+      DT_TEST_DSN: root:ci@tcp(127.0.0.1:3306)/?parseTime=true&loc=UTC&charset=utf8mb4&collation=utf8mb4_unicode_520_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Download SPA build
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: internal/web/dist
+
+      - name: Generated code is current
+        run: |
+          go generate ./db ./internal/api
+          git diff --exit-code
+          untracked=$(git status --porcelain --untracked-files=all | grep '^??' || true)
+          if [ -n "$untracked" ]; then
+            echo "go generate created files that are not committed:"
+            echo "$untracked"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p out
+          go build -trimpath -ldflags "-s -w" -o out/dondeturno ./cmd/dondeturno
+          echo "$GITHUB_SHA" > out/COMMIT
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: dondeturno-linux-amd64
+          path: |
+            out/dondeturno
+            out/COMMIT
+          if-no-files-found: error

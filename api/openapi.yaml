@@ -1,0 +1,2356 @@
+openapi: 3.1.0
+info:
+  title: DondeTurno API
+  version: 1.0.0
+  description: |
+    REST + JSON API of DondeTurno. All paths are relative to `/api/v1`.
+
+    Conventions:
+    - Auth: opaque session cookie `dt_session` (HttpOnly, SameSite=Lax), set by `POST /auth/redeem`.
+    - Mutations (POST/PUT/PATCH/DELETE) that carry a body must send `Content-Type: application/json`
+      (except `PUT /me/photo`, multipart). Browsers' `Origin` must be the app's own origin.
+    - Errors always use the `Error` shape: `{"error":{"code":"…","message":"…","details":{…}}}`.
+      `code` is stable and machine readable; the SPA maps it to text. `message` is English, for logs only.
+      Generic codes on any endpoint: `bad_request` (400, malformed JSON / params), `validation_failed` (400,
+      body does not match the schema), `unauthenticated` (401), `forbidden` (403), `gym_not_found` (404, unknown
+      gym slug or no membership with the needed role), `gym_suspended` (403), `not_found` (404),
+      `unsupported_media_type` (415), `rate_limited` (429), `internal` (500), `not_implemented` (501).
+    - Times are UTC RFC 3339 (`date-time`). `date` values and `HH:MM` local times are in the gym's timezone.
+    - Phones in requests are always a `PhoneInput` pair `{country, phone}`; phones in responses are E.164.
+    - Weekdays: 1 = Monday … 7 = Sunday.
+servers:
+  - url: /api/v1
+tags:
+  - name: auth
+    description: Sign-in by SMS link, current user.
+  - name: me-photo
+    description: Profile photo of the current user.
+  - name: student
+    description: Student calendar and bookings. Requires a `student` membership in the gym.
+  - name: admin-activities
+    description: Activity types. Requires an `admin` or `teacher` membership.
+  - name: admin-schedules
+    description: Schedules (weekly grids). Requires an `admin` or `teacher` membership.
+  - name: admin-sessions
+    description: Weekly templates and concrete sessions. Requires an `admin` or `teacher` membership.
+  - name: admin-students
+    description: Students of the gym. Requires `admin` or `teacher`; hold/unhold require `admin`.
+  - name: admin-staff
+    description: Admins and teachers of the gym. Requires `admin`.
+  - name: platform
+    description: Platform owner. Requires `is_platform_owner`.
+security:
+  - cookieAuth: []
+
+paths:
+  # ───────────────────────────── auth ─────────────────────────────
+  /auth/request-link:
+    post:
+      tags: [auth]
+      operationId: authRequestLink
+      summary: Send a sign-in link by SMS
+      description: |
+        The phone must belong to a user with at least one membership (or a platform owner).
+        The SMS is written in `locale` (the language the login screen shows), which is also saved as the user's
+        locale (so `Me.user.locale` matches after redeem); without `locale` the saved one is used.
+        Rate limits: 3 per phone per hour, 10 per IP per hour.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLinkRequest'
+      responses:
+        '204':
+          description: Link sent.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/redeem:
+    post:
+      tags: [auth]
+      operationId: authRedeem
+      summary: Redeem an SMS link code and start a session
+      description: |
+        Called by the `/l/{code}` page (never on GET). Codes are single use.
+        Error codes: `code_invalid` (400), `link_expired` (410, also for links replaced by a newer invite),
+        `link_used` (410), `rate_limited` (429, 10 per IP per 10 minutes).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemRequest'
+      responses:
+        '200':
+          description: Signed in. Sets the `dt_session` cookie.
+          headers:
+            Set-Cookie:
+              description: '`dt_session=…; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=15552000`'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: authLogout
+      summary: End the current session
+      description: Always 204, also without a session. Clears the cookie.
+      security: []
+      responses:
+        '204':
+          description: Signed out.
+          headers:
+            Set-Cookie:
+              description: Expired `dt_session` cookie.
+              schema:
+                type: string
+  /me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: Current user with memberships and gyms
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [auth]
+      operationId: updateMe
+      summary: Update preferences of the current user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMeRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ───────────────────────────── me-photo ─────────────────────────────
+  /me/photo:
+    put:
+      tags: [me-photo]
+      operationId: putMyPhoto
+      summary: Upload or replace the profile photo
+      description: |
+        Multipart with one file field `photo` (JPEG, PNG or WebP, ≤ 1 MB; the SPA resizes to 512×512 JPEG first).
+        The server re-encodes it as JPEG. Error codes: `photo_invalid` (400), `photo_too_large` (413).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+    delete:
+      tags: [me-photo]
+      operationId: deleteMyPhoto
+      summary: Remove the profile photo
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ───────────────────────────── student ─────────────────────────────
+  /gyms/{slug}/calendar:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [student]
+      operationId: getCalendar
+      summary: Sessions the student can see in a date range
+      description: |
+        Sessions of the published schedules the student has access to, `from`…`to` inclusive (gym-local dates),
+        sorted by `starts_at`. Cancelled sessions are left out. Max range 42 days.
+        Defaults: `from` = today in the gym's timezone, `to` = `from` + 6 days.
+        Each item carries everything the card needs: `spots_left`, `booked_by_me`, `conflict_with`, `bookable`.
+        Error codes: `date_range_invalid` (400, `to` before `from` or more than 42 days).
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Calendar'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /gyms/{slug}/sessions/{id}/booking:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [student]
+      operationId: bookSession
+      summary: Book a place in a session
+      description: |
+        Error codes: `session_not_found` (404), `session_closed` (409, started or cancelled),
+        `session_full` (409), `already_booked` (409), `booking_overlap` (409, `details.conflict_with` is a
+        `SessionConflict`), `membership_on_hold` (403), `no_schedule_access` (403), `gym_suspended` (403).
+      responses:
+        '201':
+          description: Booked. Returns the updated calendar item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [student]
+      operationId: cancelBooking
+      summary: Cancel my booking
+      description: |
+        Allowed until the class starts. Error codes: `booking_not_found` (404), `session_started` (409).
+      responses:
+        '200':
+          description: Cancelled. Returns the updated calendar item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /gyms/{slug}/my-bookings:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [student]
+      operationId: getMyBookings
+      summary: My bookings in this gym
+      description: With `upcoming=true` (default) only booked sessions that have not ended, ascending.
+      parameters:
+        - name: upcoming
+          in: query
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyBookingList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ───────────────────────────── admin-activities ─────────────────────────────
+  /admin/{slug}/activities:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [admin-activities]
+      operationId: listActivities
+      summary: List activities
+      parameters:
+        - name: q
+          in: query
+          description: Accent-insensitive search on the name.
+          schema:
+            type: string
+            maxLength: 80
+        - name: active
+          in: query
+          description: Filter by active flag. Omit for all.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [admin-activities]
+      operationId: createActivity
+      summary: Create an activity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/{slug}/activities/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [admin-activities]
+      operationId: updateActivity
+      summary: Update an activity
+      description: |
+        Changing defaults does not touch existing classes. `active: false` archives it (cannot be used in new classes).
+        Error codes: `activity_not_found` (404).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [admin-activities]
+      operationId: deleteActivity
+      summary: Delete an activity
+      description: |
+        Removes its templates and future sessions. Without `confirm=true` and with future bookings the call fails with
+        `409 confirmation_required` (`details.future_bookings`: count); with `confirm=true` those bookings are cancelled.
+        An activity with past sessions is archived (`active=false`) instead of deleted, so history stays.
+        Error codes: `activity_not_found` (404), `confirmation_required` (409).
+      parameters:
+        - $ref: '#/components/parameters/Confirm'
+      responses:
+        '204':
+          description: Deleted (or archived).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ───────────────────────────── admin-schedules ─────────────────────────────
+  /admin/{slug}/schedules:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [admin-schedules]
+      operationId: listSchedules
+      summary: List schedules
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [admin-schedules]
+      operationId: createSchedule
+      summary: Create a schedule (draft)
+      description: 'Error codes: `date_range_invalid` (400, `valid_to` before `valid_from`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/{slug}/schedules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [admin-schedules]
+      operationId: updateSchedule
+      summary: Update a schedule
+      description: |
+        Changing the date range re-expands its templates. Shrinking it cancels sessions outside the range; if any of
+        them has bookings and `confirm` is not true → `409 confirmation_required` (`details.future_bookings`).
+        Error codes: `schedule_not_found` (404), `date_range_invalid` (400), `confirmation_required` (409).
+      parameters:
+        - $ref: '#/components/parameters/Confirm'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [admin-schedules]
+      operationId: deleteSchedule
+      summary: Delete a schedule
+      description: |
+        Deletes its templates, sessions and access rows. With future bookings and without `confirm=true` →
+        `409 confirmation_required` (`details.future_bookings`). Error codes: `schedule_not_found` (404).
+      parameters:
+        - $ref: '#/components/parameters/Confirm'
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/schedules/{id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-schedules]
+      operationId: publishSchedule
+      summary: Publish a schedule so students with access see it
+      description: 'Idempotent. Error codes: `schedule_not_found` (404).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/{slug}/schedules/{id}/week:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-schedules]
+      operationId: getScheduleWeek
+      summary: One week of a schedule (admin grid)
+      description: |
+        Sessions (including cancelled ones) from `start` (Monday, gym-local; other days are moved back to their Monday;
+        default: this week) for 7 days. Error codes: `schedule_not_found` (404).
+      parameters:
+        - name: start
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleWeek'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ───────────────────────────── admin-sessions ─────────────────────────────
+  /admin/{slug}/templates:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    post:
+      tags: [admin-sessions]
+      operationId: createTemplate
+      summary: Create a weekly class ("Cada semana")
+      description: |
+        Expands it right away into sessions for the next 8 weeks inside the schedule's range.
+        Error codes: `schedule_not_found` (404), `activity_not_found` (404), `activity_archived` (409),
+        `date_range_invalid` (400).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemplateCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/templates/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [admin-sessions]
+      operationId: updateTemplate
+      summary: Update a weekly class
+      description: |
+        Changes future occurrences that have not started (occurrences edited on their own are kept); bookings move with
+        them. Occurrences that end up outside the new range (or in the past after a weekday change) are removed; if
+        that cancels bookings and `confirm` is not true → `409 confirmation_required` (`details.future_bookings`).
+        Error codes: `template_not_found` (404), `activity_not_found` (404), `activity_archived` (409),
+        `date_range_invalid` (400), `confirmation_required` (409),
+        `capacity_below_bookings` (409, `details.sessions`: `CapacityConflict[]`),
+        `booking_overlap` (409, `details.students`: `OverlapConflict[]`).
+      parameters:
+        - $ref: '#/components/parameters/Confirm'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemplateUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [admin-sessions]
+      operationId: deleteTemplate
+      summary: Delete a weekly class
+      description: |
+        Deletes its future sessions; past ones stay as history. With future bookings and without `confirm=true` →
+        `409 confirmation_required` (`details.future_bookings`). Error codes: `template_not_found` (404).
+      parameters:
+        - $ref: '#/components/parameters/Confirm'
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    post:
+      tags: [admin-sessions]
+      operationId: createSession
+      summary: Create a one-time class ("Una sola vez")
+      description: 'Error codes: `schedule_not_found` (404), `activity_not_found` (404), `activity_archived` (409), `date_out_of_range` (400).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/sessions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [admin-sessions]
+      operationId: updateSession
+      summary: Update one session
+      description: |
+        For a weekly occurrence this edits only that date (later template changes no longer move it).
+        Error codes: `session_not_found` (404), `session_started` (409), `capacity_below_bookings` (409),
+        `booking_overlap` (409, `details.students`), `activity_not_found` (404), `activity_archived` (409),
+        `date_out_of_range` (400, outside the schedule or in the past).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [admin-sessions]
+      operationId: deleteSession
+      summary: Delete a one-time session
+      description: |
+        Only for one-time sessions (`template_id` null); weekly occurrences are cancelled instead.
+        With bookings and without `confirm=true` → `409 confirmation_required` (`details.future_bookings`).
+        A session with booking history is kept as `cancelled` (its bookings cancelled) so students see it.
+        Error codes: `session_not_found` (404), `session_is_recurring` (409), `session_started` (409).
+      parameters:
+        - $ref: '#/components/parameters/Confirm'
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/sessions/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-sessions]
+      operationId: cancelSession
+      summary: Cancel one date ("Cancelar solo la clase del …")
+      description: |
+        Sets the session to `cancelled` and cancels its bookings in the same transaction.
+        Error codes: `session_not_found` (404), `session_started` (409), `session_already_cancelled` (409).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCancelRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/sessions/{id}/roster:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-sessions]
+      operationId: getSessionRoster
+      summary: Students booked in a session ("Anotados")
+      description: 'Ordered by booking time. Error codes: `session_not_found` (404).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Roster'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ───────────────────────────── admin-students ─────────────────────────────
+  /admin/{slug}/students:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [admin-students]
+      operationId: listStudents
+      summary: List students
+      description: Sorted by name. `counts` ignores `status` (for the filter chips) but applies `q` and `schedule_id`.
+      parameters:
+        - name: q
+          in: query
+          description: Accent-insensitive search on the name or digits of the phone.
+          schema:
+            type: string
+            maxLength: 80
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/MembershipStatus'
+        - name: schedule_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [admin-students]
+      operationId: createStudent
+      summary: Add a student and send the invite SMS
+      description: |
+        Creates the user if the phone is new (a user can be in several gyms), the `student` membership, schedule access,
+        an invite token (7 days) and the Spanish invite SMS with the gym name.
+        Error codes: `phone_invalid` (400), `phone_country_not_supported` (400), `student_exists` (409),
+        `schedule_not_found` (404).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/students/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/StudentId'
+    patch:
+      tags: [admin-students]
+      operationId: updateStudent
+      summary: Edit a student's name or phone
+      description: |
+        Changing the phone moves this membership to the user with the new phone (created if needed) and sends a new invite.
+        Error codes: `student_not_found` (404), `phone_invalid` (400), `phone_country_not_supported` (400),
+        `student_exists` (409, the new phone already is a student here).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/students/{id}/hold:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/StudentId'
+    post:
+      tags: [admin-students]
+      operationId: holdStudent
+      summary: Put a student on hold (admin only)
+      description: |
+        The student still sees classes but cannot book. Future bookings are kept unless `cancel_future_bookings` is true
+        (the dialog shows `Student.upcoming_bookings` first). Teachers get `403 forbidden`.
+        Error codes: `student_not_found` (404). Idempotent.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoldRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/{slug}/students/{id}/unhold:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/StudentId'
+    post:
+      tags: [admin-students]
+      operationId: unholdStudent
+      summary: Reactivate a student (admin only)
+      description: 'Teachers get `403 forbidden`. Error codes: `student_not_found` (404). Idempotent.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/{slug}/students/{id}/resend-link:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/StudentId'
+    post:
+      tags: [admin-students]
+      operationId: resendStudentLink
+      summary: Send a new invite link ("Reenviar link")
+      description: 'Revokes older unused invite links of that user. Error codes: `student_not_found` (404), `rate_limited` (429).'
+      responses:
+        '204':
+          description: Sent
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /admin/{slug}/students/{id}/schedules:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/StudentId'
+    put:
+      tags: [admin-students]
+      operationId: setStudentSchedules
+      summary: Replace the schedules a student can see
+      description: |
+        Existing bookings in schedules that are removed are kept. Error codes: `student_not_found` (404),
+        `schedule_not_found` (404).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentSchedulesRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ───────────────────────────── admin-staff ─────────────────────────────
+  /admin/{slug}/staff:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [admin-staff]
+      operationId: listStaff
+      summary: List admins and teachers (admin only)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [admin-staff]
+      operationId: createStaff
+      summary: Add an admin or teacher and send the invite SMS (admin only)
+      description: |
+        Error codes: `phone_invalid` (400), `phone_country_not_supported` (400), `staff_exists` (409, already staff in
+        this gym; change the role with PATCH).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/staff/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+      - $ref: '#/components/parameters/StaffId'
+    patch:
+      tags: [admin-staff]
+      operationId: updateStaff
+      summary: Change name or role (admin only)
+      description: 'Error codes: `staff_not_found` (404), `last_admin` (409, the gym must keep one admin).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [admin-staff]
+      operationId: deleteStaff
+      summary: Remove an admin or teacher (admin only)
+      description: 'Error codes: `staff_not_found` (404), `last_admin` (409).'
+      responses:
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ───────────────────────────── platform ─────────────────────────────
+  /platform/gyms:
+    get:
+      tags: [platform]
+      operationId: listPlatformGyms
+      summary: List all gyms
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformGymList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [platform]
+      operationId: createPlatformGym
+      summary: Create a gym and invite its first admin by SMS
+      description: |
+        Error codes: `slug_taken` (409), `slug_invalid` (400), `timezone_invalid` (400), `phone_invalid` (400),
+        `phone_country_not_supported` (400).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformGymCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformGym'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /platform/gyms/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [platform]
+      operationId: updatePlatformGym
+      summary: Edit a gym
+      description: 'Error codes: `gym_not_found` (404), `slug_taken` (409), `slug_invalid` (400), `timezone_invalid` (400).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformGymUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformGym'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /platform/gyms/{id}/suspend:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [platform]
+      operationId: suspendPlatformGym
+      summary: Suspend a gym (data is kept)
+      description: 'Idempotent. Error codes: `gym_not_found` (404).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformGym'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /platform/gyms/{id}/resume:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [platform]
+      operationId: resumePlatformGym
+      summary: Resume a suspended gym
+      description: 'Idempotent. Error codes: `gym_not_found` (404).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformGym'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: dt_session
+
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      description: Gym slug.
+      schema:
+        $ref: '#/components/schemas/Slug'
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    StudentId:
+      name: id
+      in: path
+      required: true
+      description: Membership id of the student (`Student.id`).
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    StaffId:
+      name: id
+      in: path
+      required: true
+      description: Membership id of the staff member (`StaffMember.id`).
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    Confirm:
+      name: confirm
+      in: query
+      description: Confirms an action that cancels bookings.
+      schema:
+        type: boolean
+        default: false
+
+  responses:
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: No valid session (`unauthenticated`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Not allowed (`forbidden`, `gym_suspended`, or an endpoint-specific code).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Conflicts with the current state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Gone:
+      description: The link expired or was already used.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: Body too large.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Rate limited (`rate_limited`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    # ───────── common ─────────
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable code, e.g. `phone_not_found`.
+              examples: [phone_not_found]
+            message:
+              type: string
+              description: English description for developers. Not for display.
+            details:
+              type: object
+              additionalProperties: true
+              description: Extra data for some codes (see the endpoint description).
+    Slug:
+      type: string
+      pattern: '^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$'
+      examples: [nautico-ribera]
+    Country:
+      type: string
+      enum: [UY, AR, BR]
+      description: Allowed phone and gym countries (one constant, mirrored in the SPA).
+    Locale:
+      type: string
+      enum: [es, en]
+    Role:
+      type: string
+      enum: [student, teacher, admin]
+    StaffRole:
+      type: string
+      enum: [admin, teacher]
+    MembershipStatus:
+      type: string
+      enum: [active, hold]
+    GymStatus:
+      type: string
+      enum: [active, suspended]
+    ScheduleStatus:
+      type: string
+      enum: [draft, published]
+    SessionStatus:
+      type: string
+      enum: [scheduled, cancelled]
+    BookingStatus:
+      type: string
+      enum: [booked, cancelled]
+    Color:
+      type: string
+      pattern: '^#[0-9A-Fa-f]{6}$'
+      examples: ['#0A6E69']
+    LocalTime:
+      type: string
+      pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+      description: Gym-local wall-clock time `HH:MM`.
+      examples: ['08:00']
+    Weekday:
+      type: integer
+      minimum: 1
+      maximum: 7
+      description: 1 = Monday … 7 = Sunday.
+    E164:
+      type: string
+      description: Phone in E.164.
+      examples: ['+59899123456']
+    PhoneInput:
+      type: object
+      required: [country, phone]
+      properties:
+        country:
+          $ref: '#/components/schemas/Country'
+        phone:
+          type: string
+          maxLength: 40
+          description: As typed (spaces, dashes, local `0` or AR `15` allowed; a leading `+` overrides `country`).
+          examples: ['099 123 456']
+    PersonName:
+      type: string
+      minLength: 1
+      maxLength: 120
+      examples: [Ana Pérez]
+    IdName:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+    ActivityRef:
+      type: object
+      required: [id, name, color]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Kayak Surf]
+        color:
+          $ref: '#/components/schemas/Color'
+
+    # ───────── auth ─────────
+    RequestLinkRequest:
+      type: object
+      required: [country, phone]
+      properties:
+        country:
+          $ref: '#/components/schemas/Country'
+        phone:
+          type: string
+          maxLength: 40
+          examples: ['099 123 456']
+        locale:
+          $ref: '#/components/schemas/Locale'
+    RedeemRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 32
+          description: The code from `/l/{code}` (8 chars, Crockford base32, case-insensitive).
+          examples: [K7Q2X9PM]
+    UpdateMeRequest:
+      type: object
+      properties:
+        locale:
+          $ref: '#/components/schemas/Locale'
+    Me:
+      type: object
+      required: [user, memberships]
+      properties:
+        user:
+          $ref: '#/components/schemas/MeUser'
+        memberships:
+          type: array
+          description: All memberships, also of suspended gyms (the SPA shows the "gym suspended" screen). Sorted by gym name, then role.
+          items:
+            $ref: '#/components/schemas/Membership'
+    MeUser:
+      type: object
+      required: [id, phone, photo_url, locale, is_platform_owner]
+      properties:
+        id:
+          type: integer
+          format: int64
+          examples: [1]
+        phone:
+          $ref: '#/components/schemas/E164'
+        photo_url:
+          type: [string, 'null']
+          format: uri
+        locale:
+          $ref: '#/components/schemas/Locale'
+        is_platform_owner:
+          type: boolean
+    Membership:
+      type: object
+      required: [id, role, status, full_name, gym]
+      properties:
+        id:
+          type: integer
+          format: int64
+          examples: [10]
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/MembershipStatus'
+        full_name:
+          type: string
+          examples: [Ana Pérez]
+        gym:
+          $ref: '#/components/schemas/Gym'
+    Gym:
+      type: object
+      required: [id, slug, name, color, country, timezone, status, logo_url]
+      properties:
+        id:
+          type: integer
+          format: int64
+          examples: [3]
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+          examples: [Náutico Ribera]
+        color:
+          $ref: '#/components/schemas/Color'
+        country:
+          $ref: '#/components/schemas/Country'
+        timezone:
+          type: string
+          examples: [America/Montevideo]
+        status:
+          $ref: '#/components/schemas/GymStatus'
+        logo_url:
+          type: [string, 'null']
+          format: uri
+
+    # ───────── student ─────────
+    Calendar:
+      type: object
+      required: [from, to, timezone, membership_status, sessions]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+          description: Gym timezone; render times in it.
+          examples: [America/Montevideo]
+        membership_status:
+          $ref: '#/components/schemas/MembershipStatus'
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarSession'
+    CalendarSession:
+      type: object
+      required: [id, activity, schedule, starts_at, ends_at, duration_min, capacity, spots_left, booked_by_me, conflict_with, bookable]
+      properties:
+        id:
+          type: integer
+          format: int64
+        activity:
+          $ref: '#/components/schemas/ActivityRef'
+        schedule:
+          $ref: '#/components/schemas/IdName'
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        duration_min:
+          type: integer
+          examples: [120]
+        capacity:
+          type: integer
+        spots_left:
+          type: integer
+          minimum: 0
+          description: 0 → "Agotado" (unless `booked_by_me`).
+        booked_by_me:
+          type: boolean
+          description: true → "Reservado" (tap to cancel).
+        conflict_with:
+          description: My other booked class (any gym) that overlaps; non-null → gray "Anotarme". Null when `booked_by_me`.
+          oneOf:
+            - $ref: '#/components/schemas/SessionConflict'
+            - type: 'null'
+        bookable:
+          type: boolean
+          description: true when "Anotarme" can be pressed now (open, spots left, no conflict, not on hold, not booked).
+    SessionConflict:
+      type: object
+      required: [session_id, activity_name, gym_name, starts_at, ends_at]
+      properties:
+        session_id:
+          type: integer
+          format: int64
+        activity_name:
+          type: string
+          examples: [SUP]
+        gym_name:
+          type: string
+          description: Gym of the overlapping class (may be another gym).
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+    MyBookingList:
+      type: object
+      required: [bookings]
+      properties:
+        bookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyBooking'
+    MyBooking:
+      type: object
+      required: [id, session_id, activity, schedule, starts_at, ends_at, status, session_status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        session_id:
+          type: integer
+          format: int64
+        activity:
+          $ref: '#/components/schemas/ActivityRef'
+        schedule:
+          $ref: '#/components/schemas/IdName'
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        session_status:
+          $ref: '#/components/schemas/SessionStatus'
+
+    # ───────── admin: activities ─────────
+    ActivityList:
+      type: object
+      required: [activities]
+      properties:
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Activity'
+    Activity:
+      type: object
+      required: [id, name, color, default_duration_min, default_capacity, active, used_in]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Pampero]
+        color:
+          $ref: '#/components/schemas/Color'
+        default_duration_min:
+          type: integer
+          examples: [90]
+        default_capacity:
+          type: integer
+          examples: [6]
+        active:
+          type: boolean
+        used_in:
+          type: array
+          description: Schedules with at least one weekly or upcoming class of this activity ("Se usa en").
+          items:
+            $ref: '#/components/schemas/IdName'
+    ActivityCreate:
+      type: object
+      required: [name, color, default_duration_min, default_capacity]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        color:
+          $ref: '#/components/schemas/Color'
+        default_duration_min:
+          type: integer
+          minimum: 5
+          maximum: 720
+        default_capacity:
+          type: integer
+          minimum: 1
+          maximum: 500
+    ActivityUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        color:
+          $ref: '#/components/schemas/Color'
+        default_duration_min:
+          type: integer
+          minimum: 5
+          maximum: 720
+        default_capacity:
+          type: integer
+          minimum: 1
+          maximum: 500
+        active:
+          type: boolean
+
+    # ───────── admin: schedules ─────────
+    ScheduleList:
+      type: object
+      required: [schedules]
+      properties:
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Schedule'
+    Schedule:
+      type: object
+      required: [id, name, valid_from, valid_to, status, published_at, class_count, student_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Adultos · Verano]
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/ScheduleStatus'
+        published_at:
+          type: [string, 'null']
+          format: date-time
+        class_count:
+          type: integer
+          description: Weekly templates + upcoming one-time sessions (the number on the schedule tab).
+        student_count:
+          type: integer
+          description: Students with access to this schedule.
+    ScheduleCreate:
+      type: object
+      required: [name, valid_from, valid_to]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+    ScheduleUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+    ScheduleWeek:
+      type: object
+      required: [schedule, start, end, timezone, sessions]
+      properties:
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+        start:
+          type: string
+          format: date
+          description: Monday of the week.
+        end:
+          type: string
+          format: date
+          description: Sunday of the week.
+        timezone:
+          type: string
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminSession'
+
+    # ───────── admin: sessions ─────────
+    SessionTemplate:
+      type: object
+      required: [id, schedule_id, activity, weekday, start_local, duration_min, capacity, valid_from, valid_to]
+      properties:
+        id:
+          type: integer
+          format: int64
+        schedule_id:
+          type: integer
+          format: int64
+        activity:
+          $ref: '#/components/schemas/ActivityRef'
+        weekday:
+          $ref: '#/components/schemas/Weekday'
+        start_local:
+          $ref: '#/components/schemas/LocalTime'
+        duration_min:
+          type: integer
+        capacity:
+          type: integer
+        valid_from:
+          type: string
+          format: date
+          description: First date it repeats (defaults to the schedule's `valid_from`).
+        valid_to:
+          type: string
+          format: date
+          description: Last date it repeats (defaults to the schedule's `valid_to`).
+    TemplateCreate:
+      type: object
+      required: [schedule_id, activity_id, weekday, start_local, duration_min, capacity]
+      properties:
+        schedule_id:
+          type: integer
+          format: int64
+        activity_id:
+          type: integer
+          format: int64
+        weekday:
+          $ref: '#/components/schemas/Weekday'
+        start_local:
+          $ref: '#/components/schemas/LocalTime'
+        duration_min:
+          type: integer
+          minimum: 5
+          maximum: 720
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 500
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+    TemplateUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        activity_id:
+          type: integer
+          format: int64
+        weekday:
+          $ref: '#/components/schemas/Weekday'
+        start_local:
+          $ref: '#/components/schemas/LocalTime'
+        duration_min:
+          type: integer
+          minimum: 5
+          maximum: 720
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 500
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+    AdminSession:
+      type: object
+      required: [id, schedule_id, template_id, activity, starts_at, ends_at, local_date, start_local, end_local, duration_min, capacity, booked_count, status, cancel_reason, overridden, template]
+      properties:
+        id:
+          type: integer
+          format: int64
+        schedule_id:
+          type: integer
+          format: int64
+        template_id:
+          type: [integer, 'null']
+          format: int64
+          description: Null for a one-time session ("Única").
+        activity:
+          $ref: '#/components/schemas/ActivityRef'
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        local_date:
+          type: string
+          format: date
+          description: Gym-local date of the start.
+        start_local:
+          $ref: '#/components/schemas/LocalTime'
+        end_local:
+          $ref: '#/components/schemas/LocalTime'
+        duration_min:
+          type: integer
+        capacity:
+          type: integer
+        booked_count:
+          type: integer
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        cancel_reason:
+          type: [string, 'null']
+        overridden:
+          type: boolean
+          description: A weekly occurrence edited on its own; template changes no longer move it.
+        template:
+          description: The weekly template, for the edit dialog ("Se repite todos los martes, del … al …").
+          oneOf:
+            - $ref: '#/components/schemas/SessionTemplate'
+            - type: 'null'
+    SessionCreate:
+      type: object
+      required: [schedule_id, activity_id, date, start_local, duration_min, capacity]
+      properties:
+        schedule_id:
+          type: integer
+          format: int64
+        activity_id:
+          type: integer
+          format: int64
+        date:
+          type: string
+          format: date
+        start_local:
+          $ref: '#/components/schemas/LocalTime'
+        duration_min:
+          type: integer
+          minimum: 5
+          maximum: 720
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 500
+    SessionUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        activity_id:
+          type: integer
+          format: int64
+        date:
+          type: string
+          format: date
+        start_local:
+          $ref: '#/components/schemas/LocalTime'
+        duration_min:
+          type: integer
+          minimum: 5
+          maximum: 720
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 500
+    SessionCancelRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+    Roster:
+      type: object
+      required: [session, students]
+      properties:
+        session:
+          $ref: '#/components/schemas/AdminSession'
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterEntry'
+    RosterEntry:
+      type: object
+      required: [booking_id, membership_id, full_name, phone, photo_url, booked_at, membership_status]
+      properties:
+        booking_id:
+          type: integer
+          format: int64
+        membership_id:
+          type: integer
+          format: int64
+        full_name:
+          type: string
+        phone:
+          $ref: '#/components/schemas/E164'
+        photo_url:
+          type: [string, 'null']
+          format: uri
+        booked_at:
+          type: string
+          format: date-time
+        membership_status:
+          $ref: '#/components/schemas/MembershipStatus'
+    CapacityConflict:
+      type: object
+      description: Item of `details.sessions` for `capacity_below_bookings`.
+      required: [session_id, starts_at, booked_count]
+      properties:
+        session_id:
+          type: integer
+          format: int64
+        starts_at:
+          type: string
+          format: date-time
+        booked_count:
+          type: integer
+    OverlapConflict:
+      type: object
+      description: Item of `details.students` for `booking_overlap` on template/session edits.
+      required: [membership_id, full_name, session_id, starts_at, conflict_with]
+      properties:
+        membership_id:
+          type: integer
+          format: int64
+        full_name:
+          type: string
+        session_id:
+          type: integer
+          format: int64
+        starts_at:
+          type: string
+          format: date-time
+        conflict_with:
+          $ref: '#/components/schemas/SessionConflict'
+
+    # ───────── admin: students ─────────
+    StudentList:
+      type: object
+      required: [students, total, counts]
+      properties:
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/Student'
+        total:
+          type: integer
+          description: Matches for the current filters (for "Mostrando 1–9 de 48").
+        counts:
+          type: object
+          required: [all, active, hold]
+          properties:
+            all:
+              type: integer
+            active:
+              type: integer
+            hold:
+              type: integer
+    Student:
+      type: object
+      required: [id, user_id, full_name, phone, photo_url, status, hold_since, schedules, upcoming_bookings, invited_at, first_login_at, last_login_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Membership id.
+        user_id:
+          type: integer
+          format: int64
+        full_name:
+          type: string
+        phone:
+          $ref: '#/components/schemas/E164'
+        photo_url:
+          type: [string, 'null']
+          format: uri
+        status:
+          $ref: '#/components/schemas/MembershipStatus'
+        hold_since:
+          type: [string, 'null']
+          format: date-time
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdName'
+        upcoming_bookings:
+          type: integer
+          description: Booked sessions in this gym that have not started ("Turnos").
+        invited_at:
+          type: [string, 'null']
+          format: date-time
+          description: Last invite SMS.
+        first_login_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null → "SMS enviado · todavía no entró".
+        last_login_at:
+          type: [string, 'null']
+          format: date-time
+          description: Last sign-in of the person ("Último ingreso").
+    StudentCreate:
+      type: object
+      required: [full_name, phone, schedule_ids]
+      properties:
+        full_name:
+          $ref: '#/components/schemas/PersonName'
+        phone:
+          $ref: '#/components/schemas/PhoneInput'
+        schedule_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+    StudentUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        full_name:
+          $ref: '#/components/schemas/PersonName'
+        phone:
+          $ref: '#/components/schemas/PhoneInput'
+    HoldRequest:
+      type: object
+      properties:
+        cancel_future_bookings:
+          type: boolean
+          default: false
+    StudentSchedulesRequest:
+      type: object
+      required: [schedule_ids]
+      properties:
+        schedule_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+
+    # ───────── admin: staff ─────────
+    StaffList:
+      type: object
+      required: [staff]
+      properties:
+        staff:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffMember'
+    StaffMember:
+      type: object
+      required: [id, user_id, full_name, phone, photo_url, role, invited_at, first_login_at, last_login_at, is_me]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Membership id.
+        user_id:
+          type: integer
+          format: int64
+        full_name:
+          type: string
+        phone:
+          $ref: '#/components/schemas/E164'
+        photo_url:
+          type: [string, 'null']
+          format: uri
+        role:
+          $ref: '#/components/schemas/StaffRole'
+        invited_at:
+          type: [string, 'null']
+          format: date-time
+        first_login_at:
+          type: [string, 'null']
+          format: date-time
+        last_login_at:
+          type: [string, 'null']
+          format: date-time
+        is_me:
+          type: boolean
+    StaffCreate:
+      type: object
+      required: [full_name, phone, role]
+      properties:
+        full_name:
+          $ref: '#/components/schemas/PersonName'
+        phone:
+          $ref: '#/components/schemas/PhoneInput'
+        role:
+          $ref: '#/components/schemas/StaffRole'
+    StaffUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        full_name:
+          $ref: '#/components/schemas/PersonName'
+        role:
+          $ref: '#/components/schemas/StaffRole'
+
+    # ───────── platform ─────────
+    PlatformGymList:
+      type: object
+      required: [gyms]
+      properties:
+        gyms:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformGym'
+    PlatformGym:
+      type: object
+      required: [id, slug, name, color, country, timezone, status, logo_url, created_at, admins, student_count, schedule_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        color:
+          $ref: '#/components/schemas/Color'
+        country:
+          $ref: '#/components/schemas/Country'
+        timezone:
+          type: string
+        status:
+          $ref: '#/components/schemas/GymStatus'
+        logo_url:
+          type: [string, 'null']
+          format: uri
+        created_at:
+          type: string
+          format: date-time
+        admins:
+          type: array
+          description: Admins of the gym; `first_login_at` null → "SMS sent" / "(pending)".
+          items:
+            $ref: '#/components/schemas/PlatformGymAdmin'
+        student_count:
+          type: integer
+        schedule_count:
+          type: integer
+    PlatformGymAdmin:
+      type: object
+      required: [membership_id, full_name, phone, first_login_at]
+      properties:
+        membership_id:
+          type: integer
+          format: int64
+        full_name:
+          type: string
+          description: May be empty when the owner gave only a phone.
+        phone:
+          $ref: '#/components/schemas/E164'
+        first_login_at:
+          type: [string, 'null']
+          format: date-time
+    PlatformGymCreate:
+      type: object
+      required: [name, slug, country, timezone, admin]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        slug:
+          $ref: '#/components/schemas/Slug'
+        country:
+          $ref: '#/components/schemas/Country'
+        timezone:
+          type: string
+          description: IANA name, e.g. `America/Montevideo`.
+          maxLength: 64
+        color:
+          $ref: '#/components/schemas/Color'
+        admin:
+          type: object
+          required: [phone]
+          properties:
+            full_name:
+              type: string
+              maxLength: 120
+            phone:
+              $ref: '#/components/schemas/PhoneInput'
+    PlatformGymUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        slug:
+          $ref: '#/components/schemas/Slug'
+        country:
+          $ref: '#/components/schemas/Country'
+        timezone:
+          type: string
+          maxLength: 64
+        color:
+          $ref: '#/components/schemas/Color'

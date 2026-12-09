@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Branding — App icon (final)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dt{--bg:#F5F7F9;--sf:#FFFFFF;--sf2:#EDF1F4;--tx:#0F1A24;--tx2:#44505C;--tx3:#5F6B79;--bd:#DFE5EA;--ac:#0A6E69;color-scheme:light;font-family:Inter,system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+.dt h1,.dt h2{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em}
+.dt .ic{display:block;flex-shrink:0}
+.dt .wall{flex:1;height:auto;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:500}
+</style>
+</helmet>
+<div class="dt" style="width: 1440px; min-height: 1040px; box-sizing: border-box; padding: 48px 56px 56px">
+  <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+    <defs>
+      <linearGradient id="dtfG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16A79E"></stop><stop offset="1" stop-color="#075A55"></stop></linearGradient>
+      <symbol id="dtfIc" viewBox="0 0 1024 1024">
+        <rect width="1024" height="1024" rx="230" fill="url(#dtfG)"></rect>
+        <g transform="rotate(-12 512 512) translate(512 512) scale(1.25) translate(-512 -512)">
+          <path transform="translate(0 22)" d="M260 312H764a48 48 0 0 1 48 48V460a52 52 0 0 0 0 104V664a48 48 0 0 1-48 48H260a48 48 0 0 1-48-48V564a52 52 0 0 0 0-104V360a48 48 0 0 1 48-48z" fill="#02312E" opacity="0.28"></path>
+          <path d="M260 312H764a48 48 0 0 1 48 48V460a52 52 0 0 0 0 104V664a48 48 0 0 1-48 48H260a48 48 0 0 1-48-48V564a52 52 0 0 0 0-104V360a48 48 0 0 1 48-48z" fill="#F5FBFA"></path>
+          <path d="M404 344V680" stroke="#A8D5D0" stroke-width="12" stroke-linecap="round" stroke-dasharray="4 30"></path>
+          <circle cx="308" cy="512" r="34" fill="#0A6E69"></circle>
+          <g transform="translate(606 512) scale(0.9) translate(-606 -512)">
+            <rect x="578" y="360" width="56" height="34" rx="10" fill="#0A6E69"></rect>
+            <rect x="594" y="388" width="24" height="30" fill="#0A6E69"></rect>
+            <rect x="688" y="398" width="30" height="44" rx="10" fill="#0A6E69" transform="rotate(45 703 420)"></rect>
+            <circle cx="606" cy="540" r="118" fill="none" stroke="#0A6E69" stroke-width="36"></circle>
+            <path d="M606 540L660 486" stroke="#0A6E69" stroke-width="30" stroke-linecap="round"></path>
+            <circle cx="606" cy="540" r="20" fill="#0A6E69"></circle>
+          </g>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header style="margin-bottom: 32px">
+    <h1 style="margin: 0; font-size: 34px; line-height: 1.15; font-weight: 700">App icon — final</h1>
+    <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--tx2); max-width: 760px">A turn ticket with a coach's stopwatch, in the app's teal. The ticket is 25% larger so it reads well inside the square.</p>
+  </header>
+
+  <div style="display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 24px; align-items: start">
+    <section style="background: var(--sf); border: 1px solid var(--bd); border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 22px">
+      <svg class="ic" width="300" height="300" role="img" aria-label="DondeTurno app icon: ticket with a stopwatch"><use href="#dtfIc"></use></svg>
+      <div style="font-size: 14px; line-height: 1.6; color: var(--tx2)">
+        <div style="display: flex; align-items: center; gap: 10px"><span style="width: 18px; height: 18px; border-radius: 5px; background: linear-gradient(135deg, #16A79E, #075A55)"></span>Teal gradient #16A79E → #075A55</div>
+        <div style="display: flex; align-items: center; gap: 10px"><span style="width: 18px; height: 18px; border-radius: 5px; background: #F5FBFA; border: 1px solid var(--bd)"></span>Ticket #F5FBFA</div>
+        <div style="display: flex; align-items: center; gap: 10px"><span style="width: 18px; height: 18px; border-radius: 5px; background: #0A6E69"></span>Stopwatch #0A6E69</div>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-direction: column; gap: 24px">
+      <section style="background: var(--sf); border: 1px solid var(--bd); border-radius: 24px; padding: 28px">
+        <h2 style="margin: 0 0 16px; font-size: 18px; font-weight: 600">On a home screen</h2>
+        <div style="display: flex; gap: 16px">
+        <div style="flex: 1; border-radius: 22px; padding: 26px 22px; background: linear-gradient(160deg, #EEF3F7, #D7E1EA); color: #0F1A24; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 10px; justify-items: center">
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #4F7DF0; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #34A853; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 12px; font-weight: 500"><svg class="ic" width="62" height="62" aria-hidden="true"><use href="#dtfIc"></use></svg>DondeTurno</span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #8E8E93; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span>
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #A259FF; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #FFB020; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #1C1C1E; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #14B8A6; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span>
+        </div>
+        <div style="flex: 1; border-radius: 22px; padding: 26px 22px; background: linear-gradient(160deg, #1A2430, #080C10); color: #FFFFFF; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 10px; justify-items: center">
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #4F7DF0; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #34A853; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 12px; font-weight: 500"><svg class="ic" width="62" height="62" aria-hidden="true"><use href="#dtfIc"></use></svg>DondeTurno</span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #8E8E93; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span>
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #A259FF; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #FFB020; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #E5E5EA; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span><span style="display: flex; flex-direction: column; align-items: center; gap: 7px"><span style="width: 62px; height: 62px; border-radius: 14px; background: #14B8A6; opacity: 0.85"></span><span style="width: 44px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.25"></span></span>
+        </div>
+        </div>
+      </section>
+      <section style="background: var(--sf); border: 1px solid var(--bd); border-radius: 24px; padding: 28px">
+        <h2 style="margin: 0 0 16px; font-size: 18px; font-weight: 600">Sizes</h2>
+        <div style="display: flex; align-items: flex-end; gap: 28px; font-size: 12px; color: var(--tx3)">
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 8px"><svg class="ic" width="180" height="180" aria-hidden="true"><use href="#dtfIc"></use></svg>180</span>
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 8px"><svg class="ic" width="120" height="120" aria-hidden="true"><use href="#dtfIc"></use></svg>120</span>
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 8px"><svg class="ic" width="60" height="60" aria-hidden="true"><use href="#dtfIc"></use></svg>60</span>
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 8px"><svg class="ic" width="40" height="40" aria-hidden="true"><use href="#dtfIc"></use></svg>40</span>
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 8px"><svg class="ic" width="32" height="32" aria-hidden="true"><use href="#dtfIc"></use></svg>32</span>
+          <span style="display: flex; flex-direction: column; align-items: center; gap: 8px"><svg class="ic" width="16" height="16" aria-hidden="true"><use href="#dtfIc"></use></svg>16</span>
+        </div>
+      </section>
+      <section style="background: var(--sf); border: 1px solid var(--bd); border-radius: 24px; padding: 28px">
+        <h2 style="margin: 0 0 16px; font-size: 18px; font-weight: 600">Favicon</h2>
+        <div style="display: flex; gap: 16px">
+          <div style="flex: 1; border-radius: 14px; overflow: hidden; background: #DEE3E8; border: 1px solid var(--bd)">
+            <div style="display: flex; align-items: flex-end; gap: 6px; padding: 8px 8px 0">
+              <div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 10px 10px 0 0; background: #FFFFFF; color: #1F2328; font-size: 12.5px; min-width: 0; flex: 0 1 220px">
+                <svg width="16" height="16" aria-hidden="true" style="flex-shrink: 0"><use href="#dtfIc"></use></svg>
+                <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">DondeTurno · Clases</span>
+                <span aria-hidden="true" style="color: #5F6B79">×</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; color: #5F6B79; font-size: 12.5px; flex: 0 1 140px; min-width: 0"><span style="width: 16px; height: 16px; border-radius: 4px; background: #5F6B79; opacity: 0.4; flex-shrink: 0"></span><span style="white-space: nowrap; overflow: hidden">Otra pestaña</span></div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; background: #FFFFFF; color: #5F6B79; font-size: 13px">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg><span style="color: #1F2328">dondeturno.app</span>
+            </div>
+          </div>
+          <div style="flex: 1; border-radius: 14px; overflow: hidden; background: #202124; border: 1px solid var(--bd)">
+            <div style="display: flex; align-items: flex-end; gap: 6px; padding: 8px 8px 0">
+              <div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 10px 10px 0 0; background: #35363A; color: #E8EAED; font-size: 12.5px; min-width: 0; flex: 0 1 220px">
+                <svg width="16" height="16" aria-hidden="true" style="flex-shrink: 0"><use href="#dtfIc"></use></svg>
+                <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">DondeTurno · Clases</span>
+                <span aria-hidden="true" style="color: #9AA0A6">×</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; color: #9AA0A6; font-size: 12.5px; flex: 0 1 140px; min-width: 0"><span style="width: 16px; height: 16px; border-radius: 4px; background: #9AA0A6; opacity: 0.4; flex-shrink: 0"></span><span style="white-space: nowrap; overflow: hidden">Otra pestaña</span></div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; background: #35363A; color: #9AA0A6; font-size: 13px">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg><span style="color: #E8EAED">dondeturno.app</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

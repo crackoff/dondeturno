@@ -1,0 +1,5 @@
+node_modules/
+coverage/
+*.tsbuildinfo
+# generated from ../api/openapi.yaml by `npm run gen:api` (runs before typecheck and build)
+src/api/schema.d.ts

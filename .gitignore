@@ -1,0 +1,39 @@
+# Secrets and local settings
+.env*
+!*.example
+*.pem
+*.key
+!deploy/cloudflare/origin-pull-ca.pem
+
+# Filled-in copies of deploy/run.sh.example
+run.sh
+run.*.sh
+run-*.sh
+
+# Database dumps
+backups/
+*.sql.gz
+
+# Build output
+/dondeturno
+/dondeturno-linux-amd64
+/out/
+internal/web/dist/
+*.test
+*.out
+coverage/
+
+# Frontend
+web/node_modules/
+web/src/api/schema.d.ts
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# Local photo store (development, no R2)
+/media/

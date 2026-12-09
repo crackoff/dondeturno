@@ -1,0 +1,130 @@
+package sms
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"dondeturno/internal/alert"
+	"dondeturno/internal/store"
+)
+
+// MaxAttempts is how many times one message is tried before it is marked failed.
+const MaxAttempts = 5
+
+// lease hides a claimed row from other workers while it is being sent.
+const lease = 2 * time.Minute
+
+// Backoff before attempt n+1 after n failed attempts.
+func Backoff(attempts int) time.Duration {
+	switch attempts {
+	case 1:
+		return 30 * time.Second
+	case 2:
+		return 2 * time.Minute
+	case 3:
+		return 10 * time.Minute
+	default:
+		return 30 * time.Minute
+	}
+}
+
+// Enqueue stores a message in the outbox. Call it inside the transaction that creates the token,
+// so the SMS goes out only if the change commits.
+func Enqueue(ctx context.Context, q *store.Queries, toE164, body string, now time.Time) error {
+	_, err := q.EnqueueSMS(ctx, store.EnqueueSMSParams{PhoneE164: toE164, Body: body, NextAttemptAt: now})
+	return err
+}
+
+// Worker sends due outbox messages.
+type Worker struct {
+	DB     *sql.DB
+	Sender Sender
+	Logger *slog.Logger
+	Alert  alert.Notifier
+	Batch  int
+	Now    func() time.Time
+}
+
+func (w *Worker) now() time.Time {
+	if w.Now != nil {
+		return w.Now().UTC().Truncate(time.Millisecond)
+	}
+	return time.Now().UTC().Truncate(time.Millisecond)
+}
+
+// RunOnce claims due messages (FOR UPDATE SKIP LOCKED), sends them and records the result.
+// It returns how many messages were attempted.
+func (w *Worker) RunOnce(ctx context.Context) (int, error) {
+	batch := w.Batch
+	if batch <= 0 {
+		batch = 20
+	}
+	now := w.now()
+	tx, err := w.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	q := store.New(tx)
+	rows, err := q.ClaimDueSMS(ctx, store.ClaimDueSMSParams{NextAttemptAt: now, Limit: int32(batch)})
+	if err != nil {
+		_ = tx.Rollback()
+		return 0, err
+	}
+	for _, r := range rows {
+		if err := q.LeaseSMS(ctx, store.LeaseSMSParams{NextAttemptAt: now.Add(lease), ID: r.ID}); err != nil {
+			_ = tx.Rollback()
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+
+	qs := store.New(w.DB)
+	for _, r := range rows {
+		attempts := int(r.Attempts) + 1
+		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		id, sendErr := w.Sender.Send(sendCtx, r.PhoneE164, r.Body)
+		cancel()
+		done := w.now()
+		switch {
+		case sendErr == nil:
+			err = qs.MarkSMSSent(ctx, store.MarkSMSSentParams{
+				SentAt: sql.NullTime{Time: done, Valid: true}, ProviderMsgID: sql.NullString{String: id, Valid: id != ""}, ID: r.ID,
+			})
+			w.Logger.Info("sms sent", "outbox_id", r.ID, "attempt", attempts, "provider_id", id)
+		case IsPermanent(sendErr) || attempts >= MaxAttempts:
+			err = qs.MarkSMSFailed(ctx, store.MarkSMSFailedParams{Error: nullStr(sendErr.Error()), ID: r.ID})
+			w.Logger.Error("sms failed", "outbox_id", r.ID, "attempt", attempts, "err", sendErr)
+			if w.Alert != nil {
+				w.Alert.Alert(ctx, fmt.Sprintf("SMS %d to %s failed after %d attempts: %v", r.ID, maskPhone(r.PhoneE164), attempts, sendErr))
+			}
+		default:
+			err = qs.MarkSMSRetry(ctx, store.MarkSMSRetryParams{
+				NextAttemptAt: done.Add(Backoff(attempts)), Error: nullStr(sendErr.Error()), ID: r.ID,
+			})
+			w.Logger.Warn("sms retry", "outbox_id", r.ID, "attempt", attempts, "err", sendErr)
+		}
+		if err != nil {
+			return len(rows), err
+		}
+	}
+	return len(rows), nil
+}
+
+func nullStr(s string) sql.NullString {
+	if len(s) > 500 {
+		s = s[:500]
+	}
+	return sql.NullString{String: s, Valid: true}
+}
+
+func maskPhone(p string) string {
+	if len(p) <= 6 {
+		return p
+	}
+	return p[:len(p)-4] + "····"
+}

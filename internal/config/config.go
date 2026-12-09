@@ -1,0 +1,145 @@
+// Package config reads settings from DT_* environment variables (docs/ARCHITECTURE.md §13.1).
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+)
+
+// Config is the whole runtime configuration.
+type Config struct {
+	Env          string // "development" (default) or "production"
+	PublicURL    string // e.g. https://dondeturno.app, no trailing slash
+	Listen       string // main listener, default ":8080"
+	HealthListen string // health listener, default "127.0.0.1:8081"
+
+	TLSCert     string
+	TLSKey      string
+	TLSClientCA string // Cloudflare Authenticated Origin Pulls CA; client certs are required when set
+
+	DBDSN string
+
+	SMSProvider         string // "console" (default outside production) or "twilio"
+	TwilioAccountSID    string
+	TwilioAuthToken     string
+	TwilioFrom          string // phone number, or Messaging Service SID starting with "MG"
+	TwilioAPIBase       string // override for tests, default https://api.twilio.com
+	R2AccountID         string
+	R2AccessKeyID       string
+	R2SecretAccessKey   string
+	R2MediaBucket       string
+	R2BackupBucket      string
+	MediaURL            string // e.g. https://media.dondeturno.app, no trailing slash
+	AlertTelegramToken  string
+	AlertTelegramChat   string
+	BackupDir           string // default /srv/dondeturno/backups in production, ./backups otherwise
+	LogLevel            string // debug|info|warn|error, default info
+	DisableJobs         bool   // DT_DISABLE_JOBS=1: do not start background jobs (tests, one-off runs)
+	TrustCFConnectingIP bool   // derived: real client IP from CF-Connecting-IP (production only)
+}
+
+// Production reports whether DT_ENV=production.
+func (c Config) Production() bool { return c.Env == "production" }
+
+// TLSEnabled reports whether the main listener serves HTTPS.
+func (c Config) TLSEnabled() bool { return c.TLSCert != "" && c.TLSKey != "" }
+
+// CookieSecure reports whether cookies get the Secure flag.
+func (c Config) CookieSecure() bool {
+	return c.Production() || c.TLSEnabled() || strings.HasPrefix(c.PublicURL, "https://")
+}
+
+// PublicOrigin is scheme://host[:port] of PublicURL.
+func (c Config) PublicOrigin() string {
+	u, err := url.Parse(c.PublicURL)
+	if err != nil {
+		return c.PublicURL
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// LinkBase is what SMS links start with (PublicURL, scheme included so every phone linkifies it).
+func (c Config) LinkBase() string { return c.PublicURL }
+
+// FromEnv loads the configuration from the process environment.
+func FromEnv() (Config, error) { return Load(os.Getenv) }
+
+// Load builds a Config with the given lookup (os.Getenv in production, a map in tests).
+func Load(get func(string) string) (Config, error) {
+	def := func(k, d string) string {
+		if v := strings.TrimSpace(get(k)); v != "" {
+			return v
+		}
+		return d
+	}
+	c := Config{
+		Env:                def("DT_ENV", "development"),
+		Listen:             def("DT_LISTEN", ":8080"),
+		HealthListen:       def("DT_HEALTH_LISTEN", "127.0.0.1:8081"),
+		TLSCert:            get("DT_TLS_CERT"),
+		TLSKey:             get("DT_TLS_KEY"),
+		TLSClientCA:        get("DT_TLS_CLIENT_CA"),
+		DBDSN:              get("DT_DB_DSN"),
+		TwilioAccountSID:   get("DT_TWILIO_ACCOUNT_SID"),
+		TwilioAuthToken:    get("DT_TWILIO_AUTH_TOKEN"),
+		TwilioFrom:         get("DT_TWILIO_FROM"),
+		TwilioAPIBase:      def("DT_TWILIO_API_BASE", "https://api.twilio.com"),
+		R2AccountID:        get("DT_R2_ACCOUNT_ID"),
+		R2AccessKeyID:      get("DT_R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:  get("DT_R2_SECRET_ACCESS_KEY"),
+		R2MediaBucket:      get("DT_R2_MEDIA_BUCKET"),
+		R2BackupBucket:     get("DT_R2_BACKUP_BUCKET"),
+		AlertTelegramToken: get("DT_ALERT_TELEGRAM_TOKEN"),
+		AlertTelegramChat:  get("DT_ALERT_TELEGRAM_CHAT"),
+		LogLevel:           def("DT_LOG_LEVEL", "info"),
+		DisableJobs:        get("DT_DISABLE_JOBS") == "1" || get("DT_DISABLE_JOBS") == "true",
+	}
+	if c.Env != "development" && c.Env != "production" {
+		return c, fmt.Errorf("DT_ENV must be development or production, got %q", c.Env)
+	}
+	c.TrustCFConnectingIP = c.Production()
+	if c.Production() {
+		c.PublicURL = strings.TrimRight(def("DT_PUBLIC_URL", "https://dondeturno.app"), "/")
+		c.SMSProvider = def("DT_SMS_PROVIDER", "twilio")
+		c.MediaURL = strings.TrimRight(def("DT_MEDIA_URL", "https://media.dondeturno.app"), "/")
+		c.BackupDir = def("DT_BACKUP_DIR", "/srv/dondeturno/backups")
+	} else {
+		c.PublicURL = strings.TrimRight(def("DT_PUBLIC_URL", "http://localhost:8080"), "/")
+		c.SMSProvider = def("DT_SMS_PROVIDER", "console")
+		c.MediaURL = strings.TrimRight(def("DT_MEDIA_URL", "https://media.dondeturno.app"), "/")
+		c.BackupDir = def("DT_BACKUP_DIR", "backups")
+	}
+
+	var errs []error
+	if c.DBDSN == "" {
+		errs = append(errs, errors.New("DT_DB_DSN is required"))
+	}
+	if (c.TLSCert == "") != (c.TLSKey == "") {
+		errs = append(errs, errors.New("DT_TLS_CERT and DT_TLS_KEY must be set together"))
+	}
+	if c.TLSClientCA != "" && !c.TLSEnabled() {
+		errs = append(errs, errors.New("DT_TLS_CLIENT_CA needs DT_TLS_CERT and DT_TLS_KEY"))
+	}
+	if u, err := url.Parse(c.PublicURL); err != nil || u.Scheme == "" || u.Host == "" {
+		errs = append(errs, fmt.Errorf("DT_PUBLIC_URL is not an absolute URL: %q", c.PublicURL))
+	}
+	switch c.SMSProvider {
+	case "console":
+		if c.Production() {
+			errs = append(errs, errors.New("DT_SMS_PROVIDER=console is not allowed in production"))
+		}
+	case "twilio":
+		if c.TwilioAccountSID == "" || c.TwilioAuthToken == "" || c.TwilioFrom == "" {
+			errs = append(errs, errors.New("twilio needs DT_TWILIO_ACCOUNT_SID, DT_TWILIO_AUTH_TOKEN and DT_TWILIO_FROM"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("DT_SMS_PROVIDER must be console or twilio, got %q", c.SMSProvider))
+	}
+	if c.Production() && (!c.TLSEnabled() || c.TLSClientCA == "") {
+		errs = append(errs, errors.New("production needs DT_TLS_CERT, DT_TLS_KEY and DT_TLS_CLIENT_CA"))
+	}
+	return c, errors.Join(errs...)
+}

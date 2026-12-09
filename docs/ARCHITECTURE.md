@@ -1,0 +1,524 @@
+# DondeTurno — Architecture
+
+Multi-tenant web app for gym class sign-up. Students book classes from a mobile calendar; gym admins and teachers manage activity types, schedules and students; the platform owner manages gyms. No payments in the app. Login is phone-only through SMS links. Market: Uruguay first, Argentina later.
+
+Status: v1 architecture, 2026-12-08. Design: canvas "DondeTurno — Gym Registration Design".
+
+---
+
+## 1. Decisions at a glance
+
+| Area | Decision |
+|---|---|
+| Backend | Go 1.27, one static binary (`CGO_ENABLED=0`), stdlib `net/http` router |
+| API | REST + JSON under `/api/v1`. OpenAPI 3.1 spec is the source of truth; server stubs by `oapi-codegen` (strict server), client types by `openapi-typescript` |
+| Database | The server's existing **MariaDB 10.11**, new database `dondeturno` with its own user |
+| DB access | `sqlc` (MySQL engine) + `go-sql-driver/mysql`; migrations with `goose` as a library, embedded in the binary |
+| Frontend | React + TypeScript + Vite, TanStack Router + TanStack Query, Tailwind on the design tokens, PWA |
+| Delivery of frontend | Built files embedded in the Go binary (`embed.FS`), same origin as the API |
+| Tenancy | Shared schema, `gym_id` on every gym-owned row, composite foreign keys |
+| Auth | Phone (E.164) + single-use SMS link → opaque session cookie. No passwords, no emails |
+| Phones | Uruguay (+598), Argentina (+54) and Brazil (+55) only at launch, country chosen from a dropdown; the allowed list is one constant, so more countries can be added later |
+| SMS | Provider behind an interface (Twilio first), sent through a DB outbox |
+| Files | Profile photos in Cloudflare R2 |
+| Edge | Cloudflare proxy in front. The Go binary serves HTTPS on 443 itself with a Cloudflare Origin certificate and Authenticated Origin Pulls. No web server, no Docker |
+| Runtime | systemd service on the existing server (Vultr, São Paulo), next to the bots |
+| Deploy | Build on the Mac, `scp` the binary, `systemctl restart` (script in the repo) |
+| Dev tools | `sqlc`, `oapi-codegen` pinned as `tool` entries in `go.mod` and run with `go tool`; frontend deps in `web/node_modules`. Nothing installed system-wide |
+| Domain | `dondeturno.app` (registered on Cloudflare) |
+| Language | Student app: Spanish (Rioplatense) by default, English selectable in the Cuenta menu. Admin panel: Spanish (Rioplatense) only. Platform owner: English only |
+
+---
+
+## 2. System context
+
+```mermaid
+flowchart LR
+  subgraph Users
+    S[Student · phone PWA]
+    A[Gym admin / teacher · desktop / phone]
+    P[Platform owner]
+  end
+  subgraph Cloudflare
+    EDGE[DNS + proxy + WAF + cache]
+    R2[(R2: photos, backups)]
+  end
+  subgraph Server["Vultr SAO · Debian 12 · 1 vCPU · 1 GB"]
+    APP[dondeturno.service\nGo binary: HTTPS :443\nAPI + SPA + jobs]
+    BK[dondeturno-backup.timer\nnightly dump]
+    DB[(MariaDB 10.11\nDBs: bots + dondeturno)]
+    BOTS[caloriesbot, expensebot, …\nunchanged]
+  end
+  SMS[SMS provider]
+
+  S & A & P --> EDGE -->|"HTTPS, origin cert + mTLS"| APP
+  APP --> DB
+  BOTS --> DB
+  APP --> SMS
+  APP --> R2
+  BK --> DB
+  BK --> R2
+```
+
+- One app instance. Background jobs run in the same process.
+- The bots keep running as they do now. DondeTurno shares the host and the MariaDB server, not code or databases.
+
+---
+
+## 3. URLs and tenancy
+
+Single origin, gym chosen inside the app. One person can belong to several gyms (the "Tus escuelas" list), so one cookie and one origin keep switching instant.
+
+| URL | What |
+|---|---|
+| `https://dondeturno.app/` | Student app: calendar of the current gym |
+| `https://dondeturno.app/g/{gymSlug}` | Student app for a specific gym (deep link) |
+| `https://dondeturno.app/login` | Phone input screen |
+| `https://dondeturno.app/l/{code}` | SMS short link → redeems the login token |
+| `https://dondeturno.app/admin/{gymSlug}/…` | Admin panel: Horarios, Actividades, Estudiantes |
+| `https://dondeturno.app/platform/…` | Platform owner: gyms |
+| `https://dondeturno.app/api/v1/…` | API |
+| `https://media.dondeturno.app/…` | Photos (R2 public bucket on a custom domain) |
+
+Tenant isolation:
+- Every gym-owned table has `gym_id`. Child tables reference parents by `(gym_id, id)`, so a row can never point into another gym.
+- Every sqlc query for gym data takes `gym_id` as a parameter; handlers get it only from the authorized membership, never from the request body.
+- Tests cover cross-tenant access for each admin endpoint.
+
+---
+
+## 4. Roles and permissions
+
+| Role | Where it lives | Can |
+|---|---|---|
+| Platform owner | `users.is_platform_owner` | Create gyms, set the first admin by phone, suspend/resume gyms. UI in English |
+| Gym admin | `memberships.role = 'admin'` | Everything in the gym: activity types, schedules, sessions, students, hold/unhold, staff (admins and teachers), resend links, rosters |
+| Teacher | `memberships.role = 'teacher'` | Same admin panel as an admin, except: cannot hold/unhold students and cannot manage staff (otherwise a teacher could make themselves admin) |
+| Student | `memberships.role = 'student'` | See calendars of schedules they have access to, book and cancel, change own photo, choose language |
+
+- A person can be staff (admin or teacher) in one gym and student in another (or both in the same gym): one membership row per role.
+- For teachers the hold controls are hidden in the UI and the hold endpoints return `403`.
+- A suspended gym: admins and students get a "gym suspended" screen; data is kept.
+
+---
+
+## 5. Authentication — SMS links
+
+### 5.1 Flows
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Ad as Admin
+  participant App as App (Go)
+  participant DB as MariaDB
+  participant Q as SMS outbox worker
+  participant Pv as SMS provider
+  participant St as Student phone
+
+  Ad->>App: POST students {name, phone, schedules}
+  App->>DB: tx: upsert user by phone, create membership, create login token (purpose=invite), insert sms_outbox
+  App-->>Ad: 201
+  Q->>DB: pick pending sms (FOR UPDATE SKIP LOCKED)
+  Q->>Pv: send "Náutico Ribera te dio de alta… dondeturno.app/l/K7Q2X9PM"
+  St->>App: GET /l/K7Q2X9PM (SPA page)
+  St->>App: POST /api/v1/auth/redeem {code}
+  App->>DB: tx: check hash, not used, not expired → mark used, create auth_session
+  App-->>St: Set-Cookie dt_session (HttpOnly, Secure, SameSite=Lax) → calendar
+```
+
+Returning user after logout:
+1. `/login` → phone → `POST /api/v1/auth/request-link`.
+2. Phone exists and has at least one active membership → new token (purpose `login`) + SMS → screen "Revisá tus SMS".
+3. Phone unknown → `404 phone_not_found` → "No encontramos este teléfono…" (product decision: the error is explicit).
+
+### 5.2 Rules
+
+| Item | Value |
+|---|---|
+| Phones | Uruguay (+598), Argentina (+54) and Brazil (+55) only. Country from a dropdown: Uruguay by default on the login screen, the gym's country in admin forms. Parsed with `nyaruka/phonenumbers`, must be a valid mobile number of an allowed country, stored as E.164; Argentine numbers are normalized to the mobile form `+54 9 …` (local `0` and `15` dropped). Other countries → `400 phone_country_not_supported`. The allowed list is one Go constant mirrored in the SPA; both ship in the same binary |
+| SMS language | Invite SMS in Spanish (sent by the gym). Login-link SMS in the user's saved language |
+| Link code | 8 chars, Crockford base32, crypto-random (~40 bits); only its SHA-256 is stored |
+| Lifetime | Invite: 7 days. Login: 15 minutes. Single use |
+| Redeem | Only by `POST` from the page, never on `GET`, so SMS/messenger link previews do not burn the token |
+| Session | Opaque 32-byte token in cookie `dt_session`; hash in `auth_sessions`; 180-day sliding expiry |
+| Logout | Deletes the session row, clears the cookie, goes to `/login` |
+| Rate limits | `request-link`: 3 per phone per hour, 10 per IP per hour (in app, keyed by `CF-Connecting-IP`) + Cloudflare WAF rule on the path. `redeem`: 10 per IP per 10 min |
+| Resend | Admin "Reenviar link" creates a new invite token; older unused ones for that user are revoked |
+| CSRF | SameSite=Lax cookie + mutations require `Content-Type: application/json` + `Origin` check |
+
+Admins and the platform owner log in the same way (phone + SMS link).
+
+---
+
+## 6. Domain model
+
+### 6.1 Entities
+
+```mermaid
+erDiagram
+  gyms ||--o{ memberships : has
+  users ||--o{ memberships : has
+  users ||--o{ auth_sessions : has
+  users ||--o{ login_tokens : has
+  gyms ||--o{ activities : has
+  gyms ||--o{ schedules : has
+  schedules ||--o{ session_templates : has
+  activities ||--o{ session_templates : uses
+  schedules ||--o{ sessions : has
+  session_templates ||--o{ sessions : generates
+  activities ||--o{ sessions : uses
+  sessions ||--o{ bookings : has
+  memberships ||--o{ bookings : makes
+  memberships ||--o{ schedule_access : sees
+  schedules ||--o{ schedule_access : visible_to
+```
+
+### 6.2 Tables (main columns)
+
+Conventions: InnoDB, `utf8mb4` / `utf8mb4_unicode_520_ci` (accent-insensitive search: "Gomez" finds "Gómez"); ids `BIGINT UNSIGNED AUTO_INCREMENT`; times `DATETIME(3)` in UTC (the connection sets `time_zone = '+00:00'`, the driver uses `parseTime=true&loc=UTC`); enums as `ENUM`.
+
+| Table | Columns |
+|---|---|
+| `gyms` | `id`, `slug` (unique), `name`, `country` (`UY`/`AR`/`BR`), `timezone` (IANA, e.g. `America/Montevideo`), `color`, `logo_key`, `status` (`active`/`suspended`), `created_at` |
+| `users` | `id`, `phone_e164` (unique), `photo_key`, `locale` (`es`/`en`, default `es`), `is_platform_owner`, `created_at`, `last_login_at` |
+| `memberships` | `id`, `gym_id`, `user_id`, `role` (`student`/`teacher`/`admin`), `full_name` (as the gym entered it), `status` (`active`/`hold`), `hold_since`, `invited_at`, `first_login_at`; unique `(gym_id, user_id, role)` |
+| `schedule_access` | `gym_id`, `schedule_id`, `membership_id` — which schedules a student sees |
+| `activities` | `id`, `gym_id`, `name`, `color`, `default_duration_min`, `default_capacity`, `active` |
+| `schedules` | `id`, `gym_id`, `name` ("Adultos · Verano"), `valid_from`, `valid_to`, `status` (`draft`/`published`) |
+| `session_templates` | `id`, `gym_id`, `schedule_id`, `activity_id`, `weekday`, `start_local` (TIME), `duration_min`, `capacity`, `valid_from`, `valid_to` — weekly repeat |
+| `sessions` | `id`, `gym_id`, `schedule_id`, `activity_id`, `template_id` (NULL = one-time), `starts_at`, `ends_at`, `capacity`, `status` (`scheduled`/`cancelled`), `cancel_reason`; index `(gym_id, schedule_id, starts_at)` |
+| `bookings` | `id`, `gym_id`, `session_id`, `membership_id`, `user_id`, `starts_at`, `ends_at` (copy of the session time), `status` (`booked`/`cancelled`), `active_key` (generated, see §7), `created_at`, `cancelled_at`, `cancelled_by`; index `(user_id, status, starts_at)` |
+| `login_tokens` | `id`, `user_id`, `gym_id` (for the invite text), `code_hash` (unique), `purpose` (`invite`/`login`), `expires_at`, `used_at`, `revoked_at` |
+| `auth_sessions` | `id`, `user_id`, `token_hash` (unique), `created_at`, `last_seen_at`, `expires_at`, `user_agent` |
+| `sms_outbox` | `id`, `phone_e164`, `body`, `status` (`pending`/`sent`/`failed`), `attempts`, `next_attempt_at`, `provider_msg_id`, `error`, `created_at` |
+| `audit_log` | `id`, `gym_id`, `actor_user_id`, `action`, `entity`, `entity_id`, `data` (JSON), `at` |
+
+The name lives on the membership, so each gym keeps its own record of the person; the photo lives on the user and is the same everywhere.
+
+### 6.3 Recurring sessions
+
+- "Cada semana" (default) creates a `session_template`; "Una sola vez" creates a single `sessions` row with `template_id = NULL`.
+- Templates are expanded into concrete `sessions` rows for a rolling window of **8 weeks**, inside the schedule's `valid_from…valid_to`. A daily job extends the window; any template change re-expands right away.
+- Local time + gym timezone → UTC `starts_at` computed in Go at expansion time (no MariaDB time-zone tables needed), so DST in other countries is handled.
+- "Cancelar solo la clase del …" sets that one `sessions.status = 'cancelled'`; its bookings are cancelled in the same transaction.
+- Editing a template changes future occurrences that have not started; existing bookings move with them.
+- Deleting a template or activity with future bookings asks for confirmation and cancels those bookings.
+
+---
+
+## 7. Booking rules
+
+MariaDB has no exclusion constraints or partial indexes, so the rules are enforced with row locks inside one transaction in `POST /gyms/{slug}/sessions/{id}/booking`:
+
+```sql
+START TRANSACTION;
+SELECT id FROM users WHERE id = ? FOR UPDATE;                 -- one booking at a time per person (all gyms)
+SELECT capacity, starts_at, ends_at, status FROM sessions
+  WHERE id = ? AND gym_id = ? FOR UPDATE;                      -- one booking at a time per session
+SELECT COUNT(*) FROM bookings WHERE session_id = ? AND status = 'booked';
+SELECT s.name FROM bookings b JOIN sessions … WHERE b.user_id = ? AND b.status = 'booked'
+  AND b.starts_at < :ends_at AND b.ends_at > :starts_at LIMIT 1;
+INSERT INTO bookings (…);
+COMMIT;
+```
+
+| Rule | How |
+|---|---|
+| Session open | `status = 'scheduled'` and `starts_at > now` |
+| Student allowed | Active membership in the gym (not `hold`), gym not suspended, has `schedule_access` to the session's schedule |
+| Capacity ("Agotado") | Session row locked, booked count < `capacity` |
+| No overlapping classes | User row locked, no other `booked` row of the same user that overlaps in time. Per person, so it also covers classes in two different gyms |
+| No double booking (DB backstop) | `active_key TINYINT AS (IF(status = 'booked', 1, NULL)) STORED` + `UNIQUE (session_id, membership_id, active_key)`; cancelled rows have NULL and never collide |
+| Cancel | Allowed until the class starts |
+| Hold | Future bookings are kept; the hold dialog shows how many and can cancel them in the same step. Admin only |
+| Lowering capacity | Rejected when a session already has more bookings than the new capacity: `409 capacity_below_bookings` with the sessions listed |
+
+The calendar endpoint returns, per session: spots left, `booked_by_me`, and `conflict_with` (name of my overlapping class), so the UI shows Anotarme / Reservado / Agotado / gray Anotarme without its own logic. The server re-checks everything on booking.
+
+When a template change moves a session, the bookings' `starts_at/ends_at` are updated in the same transaction after the same overlap check per affected user; if any would overlap, the change is rejected with the list of affected students.
+
+---
+
+## 8. API (v1)
+
+All JSON. Errors: `{ "error": { "code": "phone_not_found", "message": "…" } }`.
+
+| Group | Endpoints |
+|---|---|
+| Auth | `POST /auth/request-link` · `POST /auth/redeem` · `POST /auth/logout` · `GET /me` (user, memberships, gyms) · `PATCH /me` (`locale`) · `PUT /me/photo` · `DELETE /me/photo` |
+| Student | `GET /gyms/{slug}/calendar?from=&to=` · `POST /gyms/{slug}/sessions/{id}/booking` · `DELETE /gyms/{slug}/sessions/{id}/booking` · `GET /gyms/{slug}/my-bookings?upcoming=true` |
+| Admin · activities | `GET/POST /admin/{slug}/activities` · `PATCH/DELETE /admin/{slug}/activities/{id}` |
+| Admin · schedules | `GET/POST /admin/{slug}/schedules` · `PATCH/DELETE …/{id}` · `POST …/{id}/publish` · `GET …/{id}/week?start=` |
+| Admin · sessions | `POST /admin/{slug}/templates` · `PATCH/DELETE …/templates/{id}` · `POST /admin/{slug}/sessions` (one-time) · `PATCH …/sessions/{id}` · `POST …/sessions/{id}/cancel` · `GET …/sessions/{id}/roster` |
+| Admin · students | `GET /admin/{slug}/students?q=&status=` · `POST …/students` (sends SMS) · `PATCH …/students/{id}` · `POST …/students/{id}/hold` · `POST …/students/{id}/unhold` · `POST …/students/{id}/resend-link` · `PUT …/students/{id}/schedules` |
+| Admin · staff | `GET/POST /admin/{slug}/staff` (`name`, `phone`, `role`: `admin`/`teacher`; sends SMS) · `PATCH/DELETE …/staff/{id}` |
+| Platform | `GET/POST /platform/gyms` · `PATCH /platform/gyms/{id}` · `POST /platform/gyms/{id}/suspend` · `POST …/resume` |
+
+Authorization middleware: resolve session → user; for `/gyms/{slug}` and `/admin/{slug}` load the membership for `(user, gym)` with the needed role, put `gym_id` and `membership_id` in the request context. `/admin/{slug}` accepts `admin` or `teacher`; hold, unhold and staff endpoints require `admin`. `/platform` requires `is_platform_owner`.
+
+Health endpoints live on a second, plain-HTTP listener bound to `127.0.0.1:8081` only: `GET /healthz` (process up), `GET /readyz` (DB reachable, migrations done).
+
+---
+
+## 9. Backend structure
+
+```
+cmd/dondeturno/main.go        config, wiring, servers, jobs; subcommands: serve (default), migrate, backup
+internal/
+  api/                        generated OpenAPI server + handlers (thin)
+  auth/                       links, sessions, middleware, rate limits
+  booking/                    calendar, book/cancel rules
+  schedule/                   activities, schedules, templates, expansion
+  people/                     students, admins, hold, schedule access
+  platform/                   gyms
+  sms/                        Sender interface, Twilio, dev console sender, outbox worker
+  media/                      photo validation, R2 client (S3 API)
+  backup/                     mariadb-dump → gzip → local + R2
+  jobs/                       runner guarded by MariaDB GET_LOCK()
+  store/                      sqlc output
+  web/                        embed.FS of the built SPA, SPA fallback
+db/migrations/                goose SQL files
+db/queries/                   sqlc SQL files
+api/openapi.yaml              API contract
+web/                          React app
+scripts/deploy.sh             build + copy + restart
+deploy/                       systemd units, run.sh template, Cloudflare notes
+```
+
+- Handlers stay thin; rules live in the domain packages, which take a `*sql.Tx` so tests run against a real MariaDB.
+- Config only from environment variables (set in `run.sh`).
+- Logs: `log/slog` JSON to stdout → journald.
+- Migrations run on start under `GET_LOCK('dondeturno_migrate')`; `dondeturno migrate` runs them by hand.
+
+### Background jobs (in-process)
+
+| Job | When |
+|---|---|
+| SMS outbox sender | Every few seconds; `FOR UPDATE SKIP LOCKED`; retries with backoff up to 5 times |
+| Session expansion | Daily at 03:00 gym time + after any template change |
+| Cleanup | Daily: expired tokens and sessions |
+
+---
+
+## 10. Frontend structure
+
+| Item | Choice |
+|---|---|
+| App | One Vite SPA, three route trees: student `/`, admin `/admin/$slug`, platform `/platform` |
+| Code splitting | Admin and platform are lazy chunks; students download only the student part |
+| Data | TanStack Query; booking and cancel update the cache optimistically and roll back on error |
+| Styles | Tailwind with the design's CSS variables (`--bg`, `--ac`, `--glass`…); light/dark from the system setting |
+| PWA | `vite-plugin-pwa`: manifest, home-screen icon, offline app shell (data still needs network) |
+| i18n | Student app: `es` (Rioplatense, default) and `en`; switch "Idioma / Language" in the Cuenta menu, saved with `PATCH /me` and in `localStorage`, so the login screen keeps the language after logout. Admin panel: Spanish only. Platform: English only. Messages in `web/src/i18n/student.es.ts`, `student.en.ts`, `admin.es.ts`, `platform.en.ts` through `t()`; API errors are codes, the SPA turns them into text. Dates and times through `Intl` (`es-UY` / `en`) in the gym's timezone |
+| Phone input | Country dropdown 🇺🇾 +598 (default) / 🇦🇷 +54 / 🇧🇷 +55 next to the number field, on login and in admin/platform forms |
+| Photos | Resized in the browser to 512×512 JPEG before upload |
+| API types | Generated from `api/openapi.yaml` |
+
+### Brand assets
+
+App icon: a ticket with a stopwatch in the app's teal (#16A79E → #075A55 background, #0A6E69 stopwatch). Sources in `brand/` (`icon.svg`, `icon-square.svg` full-bleed, `icon-maskable.svg` with the safe zone, `og-image.svg`); ready files in `web/public/`, served from the site root:
+
+| File | Use |
+|---|---|
+| `favicon.svg`, `favicon.ico` (32 px) | Browser tab |
+| `apple-touch-icon.png` (180 px, square; iOS rounds it) | iPhone home screen |
+| `icon-192.png`, `icon-512.png` | PWA manifest, `purpose: any` |
+| `icon-maskable-512.png` | PWA manifest, `purpose: maskable` (Android) |
+| `og-image.png` (1200×630) | Link preview in SMS, WhatsApp, iMessage for `/l/{code}` and `/` |
+
+`index.html` head:
+
+```html
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:title" content="DondeTurno">
+<meta property="og:image" content="https://dondeturno.app/og-image.png">
+```
+
+The manifest (from `vite-plugin-pwa`): `name` and `short_name` "DondeTurno", `lang` "es", `display` "standalone", `start_url` "/", `background_color` and `theme_color` "#F5F7F9", icons as in the table.
+
+---
+
+## 11. Files (photos)
+
+- Upload: `PUT /me/photo` (multipart, ≤ 1 MB). The server decodes the image, re-encodes it as JPEG (drops metadata), stores it in R2 under a random key, saves the key on `users.photo_key`, deletes the old file.
+- Served from `https://media.dondeturno.app/{key}` with long cache headers. Nothing is stored on the server disk.
+
+---
+
+## 12. Server
+
+Measured on 2026-12-08, before the planned upgrade:
+
+| Item | Value |
+|---|---|
+| Location | Vultr **São Paulo** (SAO), about 30–45 ms to Montevideo and Buenos Aires; Cloudflare serves static files from nearby edges |
+| OS | Debian 12, systemd, ufw active (only 22/tcp open) |
+| CPU | 1 vCPU (Xeon Cascade Lake), load ≈ 0 |
+| RAM | 954 MB total, ~655 MB available; 2.3 GB swap file |
+| Disk | 23 GB, 14 GB free. MariaDB data today: 137 MB |
+| MariaDB | 10.11.19, `innodb_buffer_pool_size` 128 MB, binlog off, listens on 3306 but closed by ufw |
+
+DondeTurno footprint: the Go process uses 30–80 MB of RAM; the database grows by about 50 KB per active student per year; photos are in R2, not on the server disk.
+
+Scaling is vertical: upgrade the Vultr plan (CPU, RAM) when needed, then raise `innodb_buffer_pool_size` to use the new RAM. Signals to upgrade: available RAM under 150 MB, load average above the vCPU count for long periods, or slow API responses.
+
+---
+
+## 13. Deployment
+
+Follows the server's existing pattern (brand bot as template) with two differences, because this is the first internet-facing app on the server:
+- it runs as its own system user `dondeturno` with only the right to bind port 443, not as root;
+- so its files live in `/srv/dondeturno` instead of `/root/<app>`.
+
+### 13.1 Files on the server
+
+```
+/srv/dondeturno/
+  dondeturno                 binary
+  run.sh                     settings and secrets, mode 700, owner dondeturno
+  tls/origin.pem             Cloudflare Origin certificate
+  tls/origin-key.pem         its key, mode 600
+  tls/cf-origin-pull-ca.pem  Cloudflare Authenticated Origin Pulls CA
+  backups/                   last 7 nightly dumps
+```
+
+`run.sh`:
+
+```sh
+#!/bin/sh
+DT_ENV=production \
+DT_PUBLIC_URL=https://dondeturno.app \
+DT_LISTEN=:443 \
+DT_HEALTH_LISTEN=127.0.0.1:8081 \
+DT_TLS_CERT=/srv/dondeturno/tls/origin.pem \
+DT_TLS_KEY=/srv/dondeturno/tls/origin-key.pem \
+DT_TLS_CLIENT_CA=/srv/dondeturno/tls/cf-origin-pull-ca.pem \
+DT_DB_DSN='dondeturno:<password>@unix(/run/mysqld/mysqld.sock)/dondeturno?parseTime=true&loc=UTC&charset=utf8mb4&collation=utf8mb4_unicode_520_ci' \
+DT_SMS_PROVIDER=twilio \
+DT_TWILIO_ACCOUNT_SID=… \
+DT_TWILIO_AUTH_TOKEN=… \
+DT_TWILIO_FROM=… \
+DT_R2_ACCOUNT_ID=… \
+DT_R2_ACCESS_KEY_ID=… \
+DT_R2_SECRET_ACCESS_KEY=… \
+DT_R2_MEDIA_BUCKET=dondeturno-media \
+DT_R2_BACKUP_BUCKET=dondeturno-backups \
+DT_MEDIA_URL=https://media.dondeturno.app \
+exec /srv/dondeturno/dondeturno "$@"
+```
+
+### 13.2 systemd units
+
+`/etc/systemd/system/dondeturno.service`:
+
+```ini
+[Unit]
+Description=dondeturno
+After=network.target mariadb.service
+
+[Service]
+Type=simple
+User=dondeturno
+ExecStart=/srv/dondeturno/run.sh serve
+Restart=always
+RestartSec=5
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/dondeturno
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/dondeturno-backup.service` (`Type=oneshot`, same `User=`, `ExecStart=/srv/dondeturno/run.sh backup`) and `dondeturno-backup.timer` (`OnCalendar=*-*-* 06:30:00 UTC`, `Persistent=true`). The backup runs `mariadb-dump --single-transaction`, gzips to `backups/`, keeps 7 locally and uploads to R2 (R2 lifecycle keeps 30 days).
+
+### 13.3 First-time setup (once)
+
+1. Cloudflare (the domain is already registered there): DNS `A dondeturno.app` → server IP, **proxied**; SSL/TLS mode **Full (strict)**; create an **Origin Certificate** for `dondeturno.app`, `*.dondeturno.app`; turn on **Authenticated Origin Pulls**; R2 buckets `dondeturno-media` (custom domain `media.dondeturno.app`) and `dondeturno-backups`; WAF rate-limit rule on `POST /api/v1/auth/request-link`; cache rule: `/assets/*` cache 1 year, `/api/*` bypass.
+2. Server:
+
+```bash
+ssh vultr 'useradd --system --home /srv/dondeturno --shell /usr/sbin/nologin dondeturno && mkdir -p /srv/dondeturno/tls /srv/dondeturno/backups && chown -R dondeturno: /srv/dondeturno && chmod 700 /srv/dondeturno'
+```
+
+```bash
+ssh vultr "mariadb -e \"CREATE DATABASE dondeturno CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci; CREATE USER 'dondeturno'@'localhost' IDENTIFIED BY '<password>'; GRANT ALL ON dondeturno.* TO 'dondeturno'@'localhost';\""
+```
+
+```bash
+ssh vultr 'ufw allow 443/tcp'
+```
+
+3. Copy the TLS files and `run.sh` (mode 600/700, owner `dondeturno`), install the three units, then:
+
+```bash
+ssh vultr 'systemctl daemon-reload && systemctl enable --now dondeturno dondeturno-backup.timer'
+```
+
+Port 443 is open to everyone, but the app only completes TLS for clients presenting Cloudflare's origin-pull certificate, so direct hits to the IP are refused.
+
+### 13.4 Every deploy — `scripts/deploy.sh`
+
+```bash
+npm --prefix web ci && npm --prefix web run build          # → internal/web/dist
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dondeturno ./cmd/dondeturno
+scp dondeturno vultr:/srv/dondeturno/dondeturno.new
+ssh vultr 'cd /srv/dondeturno && chown dondeturno: dondeturno.new && mv dondeturno.new dondeturno && systemctl restart dondeturno && sleep 2 && curl -sf 127.0.0.1:8081/readyz'
+```
+
+Rollback: keep the previous binary as `dondeturno.prev`; `mv` it back and restart.
+
+Logs:
+
+```bash
+ssh vultr journalctl -u dondeturno -n 50 --no-pager
+```
+
+### 13.5 Environments
+
+| Env | How |
+|---|---|
+| Local | `go run ./cmd/dondeturno` + `npm --prefix web run dev` (proxy to the API). Database: `dondeturno_dev` on the server through `ssh -N -L 3307:127.0.0.1:3306 vultr` (no local MariaDB needed; installing one on the Mac only if you approve). SMS sender `console` prints links to the log |
+| Tests | Same tunnel, database `dondeturno_test`, wiped per run |
+| Production | As above |
+
+---
+
+## 14. Security and privacy
+
+- Personal data: phone numbers and names only. Phones are shown in full only to admins of the gym that has the person.
+- Session and link tokens are stored only as hashes.
+- The app runs as a non-root user with systemd sandboxing; its MariaDB user has rights only on `dondeturno.*` and connects over the local socket.
+- Origin reachable only through Cloudflare (Authenticated Origin Pulls); real client IP from `CF-Connecting-IP`.
+- Security headers: strict CSP (self + `media.dondeturno.app`), HSTS, `X-Content-Type-Options`, `Referrer-Policy: same-origin`.
+- Audit log for hold/unhold, student create/edit, session cancel, gym suspend.
+
+---
+
+## 15. Observability
+
+- Logs: JSON to journald (`journalctl -u dondeturno`).
+- Health: `/readyz` on the local listener, used by the deploy script; external uptime check on the public `/` page.
+- Alerts: none in v1. Failed SMS after retries, job failures, backup failures and 5xx responses are logged at error level (`scripts/logs.sh`).
+
+---
+
+## 16. Product decisions
+
+Decided 2026-12-08.
+
+| Topic | Decision |
+|---|---|
+| Hold → future bookings | Kept; the admin sees the count and can cancel them in the same dialog |
+| Cancellation cutoff | None: students can cancel until the class starts |
+| Capacity below current bookings | Not allowed |
+| SMS provider and cost | Twilio, cost on the platform; the owner registers the account |
+| Domain | `dondeturno.app` |
+| Reminders (e.g. SMS the day before) | Not in v1 |
+| Markets | Uruguay first, Argentina later; phones from Uruguay, Argentina and Brazil at launch |

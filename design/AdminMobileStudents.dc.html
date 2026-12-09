@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Admin móvil — Estudiantes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dt{--bg:#F5F7F9;--sf:#FFFFFF;--sf2:#EDF1F4;--tx:#0F1A24;--tx2:#44505C;--tx3:#5F6B79;--bd:#DFE5EA;--ac:#0A6E69;--acfg:#FFFFFF;--acs:#E1F2F0;--wbg:#FFF3E2;--wtx:#874A00;--wbd:#F3D5A8;--wsw:#B45309;--sw:#B8C1CA;--dng:#B42318;--glass:rgba(255,255,255,0.72);--glassbd:rgba(15,26,36,0.08);--glassac:rgba(10,110,105,0.12);color-scheme:light;font-family:Inter,system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+.dt.dark{--bg:#0B1117;--sf:#131B23;--sf2:#1B252F;--tx:#E7EDF2;--tx2:#B1BDC8;--tx3:#8A99A8;--bd:#27333E;--ac:#2BB5AC;--acfg:#04211F;--acs:#123331;--wbg:#2A1E0D;--wtx:#F3B76A;--wbd:#4A3415;--wsw:#D98A2B;--sw:#3D4A57;--dng:#FF8A7A;--glass:rgba(30,41,52,0.62);--glassbd:rgba(255,255,255,0.10);--glassac:rgba(43,181,172,0.18);color-scheme:dark}
+.dt h1,.dt h2{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em}
+.dt button,.dt input,.dt select,.dt textarea{font-family:inherit}
+.dt input::placeholder{color:var(--tx3)}
+.dt a{text-decoration:none}
+a{color:var(--ac)}a:hover{color:var(--tx)}
+</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; position: relative">
+
+  <header style="display: flex; align-items: center; gap: 12px; padding: 20px 20px 12px">
+    <div style="flex: 1; min-width: 0">
+      <div style="font-size: 13px; font-weight: 500; color: var(--tx3)">Náutico Ribera · Admin</div>
+      <h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700">Estudiantes</h1>
+    </div>
+    <button type="button" aria-label="Agregar estudiante" style="width: 44px; height: 44px; border: 0; border-radius: 14px; background: var(--ac); color: var(--acfg); display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    </button>
+  </header>
+
+  <div style="padding: 0 20px; display: flex; flex-direction: column; gap: 12px">
+    <div style="position: relative">
+      <label for="ms-search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Buscar estudiante</label>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="position: absolute; left: 14px; top: 15px; color: var(--tx3)"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4-4"></path></svg>
+      <input id="ms-search" type="search" placeholder="Nombre o teléfono" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px 0 42px; border: 1px solid var(--bd); border-radius: 14px; background: var(--sf); color: var(--tx); font-size: 15px; outline: none">
+    </div>
+    <div style="display: flex; gap: 8px">
+      <button type="button" aria-pressed="true" style="height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--tx); color: var(--bg); font-size: 13px; font-weight: 600; cursor: pointer">Todos · 48</button>
+      <button type="button" aria-pressed="false" style="height: 36px; padding: 0 14px; border: 1px solid var(--bd); border-radius: 18px; background: var(--sf); color: var(--tx2); font-size: 13px; font-weight: 600; cursor: pointer">Activos · {{activeCount}}</button>
+      <button type="button" aria-pressed="false" style="height: 36px; padding: 0 14px; border: 1px solid var(--bd); border-radius: 18px; background: var(--sf); color: var(--tx2); font-size: 13px; font-weight: 600; cursor: pointer">En pausa · {{holdCount}}</button>
+    </div>
+  </div>
+
+  <div style="flex: 1; min-height: 0; overflow-y: auto; padding: 14px 20px 116px">
+    <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--tx3); padding: 0 4px 8px">
+      <span>Estudiante</span><span>Pausa</span>
+    </div>
+    <div style="background: var(--sf); border: 1px solid var(--bd); border-radius: 16px; overflow: hidden">
+      <sc-for list="{{people}}" as="p" hint-placeholder-count="8">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 14px; border-top: {{p.line}}">
+          <span style="width: 38px; height: 38px; border-radius: 19px; background: {{p.avBg}}; color: {{p.avFg}}; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{p.ini}}</span>
+          <div style="flex: 1; min-width: 0">
+            <div style="font-size: 15px; font-weight: 600">{{p.name}}</div>
+            <div style="font-size: 13px; color: {{p.subColor}}; margin-top: 2px">{{p.sub}}</div>
+          </div>
+          <button type="button" role="switch" aria-checked="{{p.holdStr}}" aria-label="{{p.aria}}" onClick="{{p.toggle}}" style="width: 56px; height: 44px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">
+            <span style="width: 46px; height: 28px; box-sizing: border-box; padding: 3px; border-radius: 14px; background: {{p.track}}; display: flex; align-items: center; justify-content: {{p.justify}}">
+              <span style="width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.25)"></span>
+            </span>
+          </button>
+        </div>
+      </sc-for>
+    </div>
+    <p style="margin: 12px 4px 0; font-size: 13px; line-height: 1.45; color: var(--tx3)">Los pagos se hacen por transferencia, fuera de la app. En pausa, el estudiante ve las clases pero no puede anotarse.</p>
+  </div>
+
+  <nav aria-label="Secciones" style="position: absolute; left: 24px; right: 24px; bottom: 22px; z-index: 5; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px; border-radius: 32px; background: var(--glass); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); border: 1px solid var(--glassbd); box-shadow: 0 12px 32px rgba(0,0,0,0.16), 0 2px 6px rgba(0,0,0,0.06)">
+    <a href="AdminMobileSchedule.dc.html" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>
+      Horarios
+    </a>
+    <a href="AdminActivities.dc.html" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5z"></path><path d="M3 13l9 5 9-5"></path></svg>
+      Actividades
+    </a>
+    <a href="AdminMobileStudents.dc.html" aria-current="page" style="height: 54px; border-radius: 26px; background: var(--glassac); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--ac); font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"></path><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"></path></svg>
+      Estudiantes
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { hold: { cr: '2 dic', fs: '28 nov' } };
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const hold = (this.state || {}).hold || {};
+    const list = [
+      ['at', 'Ana Torres', 'Adultos', 3], ['bd', 'Bruno Díaz', 'Adultos', 1],
+      ['cr', 'Carla Ruiz', 'Adultos', 0], ['dp', 'Diego Pérez', 'Adultos', 2],
+      ['eg', 'Elena Gómez', 'Adultos', 0], ['fs', 'Facundo Silva', 'Niñez y adolescencia', 0],
+      ['gr', 'Gabriela Romero', 'Adultos', 1], ['hl', 'Hernán López', 'Adultos', 2],
+      ['ms', 'Martina Sosa', 'Niñez y adolescencia', 1]
+    ];
+    const people = list.map((r, i) => {
+      const id = r[0], on = !!hold[id];
+      return {
+        name: r[1],
+        ini: r[1].split(' ').map((w) => w[0]).join(''),
+        sub: on ? 'En pausa desde el ' + hold[id] : r[2] + ' · ' + (r[3] ? r[3] + (r[3] === 1 ? ' turno próximo' : ' turnos próximos') : 'sin turnos'),
+        subColor: on ? 'var(--wtx)' : 'var(--tx3)',
+        avBg: on ? 'var(--wbg)' : 'var(--sf2)',
+        avFg: on ? 'var(--wtx)' : 'var(--tx2)',
+        line: i ? '1px solid var(--bd)' : '0',
+        holdStr: on ? 'true' : 'false',
+        aria: (on ? 'Quitar pausa a ' : 'Poner en pausa a ') + r[1],
+        track: on ? 'var(--wsw)' : 'var(--sw)',
+        justify: on ? 'flex-end' : 'flex-start',
+        toggle: () => {
+          const h = Object.assign({}, (this.state && this.state.hold) || {});
+          if (h[id]) delete h[id]; else h[id] = '8 dic';
+          this.setState({ hold: h });
+        }
+      };
+    });
+    const holdCount = Object.keys(hold).length;
+    return { rootCls: 'dt' + (dark ? ' dark' : ''), people: people, holdCount: holdCount, activeCount: 48 - holdCount };
+  }
+}
+</script>
+</body>
+</html>

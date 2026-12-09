@@ -1,0 +1,178 @@
+/* Design tokens from design/*.dc.html (`.dt{…}` light, `.dt.dark{…}` dark).
+   Light/dark follows the system setting. Tailwind maps them to utilities:
+   bg-bg, bg-sf, bg-sf2, text-tx, text-tx2, text-tx3, border-bd, bg-ac, text-acfg, bg-acs,
+   bg-wbg, text-wtx, border-wbd, bg-dbg, text-dng, bg-glass, border-glassbd, bg-glassac, bg-menu, bg-scrim, bg-badge… */
+@import 'tailwindcss' source('../');
+
+:root {
+  --bg: #f5f7f9;
+  --sf: #ffffff;
+  --sf2: #edf1f4;
+  --tx: #0f1a24;
+  --tx2: #44505c;
+  --tx3: #5f6b79;
+  --bd: #dfe5ea;
+  --ac: #0a6e69;
+  --acfg: #ffffff;
+  --acs: #e1f2f0;
+  --wbg: #fff3e2;
+  --wtx: #874a00;
+  --wbd: #f3d5a8;
+  --wsw: #b45309;
+  --sw: #b8c1ca;
+  --dng: #b42318;
+  --dbg: #fdecea;
+  --glass: rgba(255, 255, 255, 0.72);
+  --glassbd: rgba(15, 26, 36, 0.08);
+  --glassac: rgba(10, 110, 105, 0.12);
+  --menu: rgba(255, 255, 255, 0.9);
+  --scrim: rgba(15, 26, 36, 0.18);
+  --badge: #d92d20;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1117;
+    --sf: #131b23;
+    --sf2: #1b252f;
+    --tx: #e7edf2;
+    --tx2: #b1bdc8;
+    --tx3: #8a99a8;
+    --bd: #27333e;
+    --ac: #2bb5ac;
+    --acfg: #04211f;
+    --acs: #123331;
+    --wbg: #2a1e0d;
+    --wtx: #f3b76a;
+    --wbd: #4a3415;
+    --wsw: #d98a2b;
+    --sw: #3d4a57;
+    --dng: #ff8a7a;
+    --dbg: #331815;
+    --glass: rgba(30, 41, 52, 0.62);
+    --glassbd: rgba(255, 255, 255, 0.1);
+    --glassac: rgba(43, 181, 172, 0.18);
+    --menu: rgba(27, 37, 47, 0.92);
+    --scrim: rgba(0, 0, 0, 0.42);
+    --badge: #e0352b;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sf: var(--sf);
+  --color-sf2: var(--sf2);
+  --color-tx: var(--tx);
+  --color-tx2: var(--tx2);
+  --color-tx3: var(--tx3);
+  --color-bd: var(--bd);
+  --color-ac: var(--ac);
+  --color-acfg: var(--acfg);
+  --color-acs: var(--acs);
+  --color-wbg: var(--wbg);
+  --color-wtx: var(--wtx);
+  --color-wbd: var(--wbd);
+  --color-wsw: var(--wsw);
+  --color-sw: var(--sw);
+  --color-dng: var(--dng);
+  --color-dbg: var(--dbg);
+  --color-glass: var(--glass);
+  --color-glassbd: var(--glassbd);
+  --color-glassac: var(--glassac);
+  --color-menu: var(--menu);
+  --color-scrim: var(--scrim);
+  --color-badge: var(--badge);
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Space Grotesk', 'Inter Variable', Inter, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--tx);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--tx3);
+    opacity: 1;
+  }
+  a {
+    color: var(--ac);
+    text-decoration: none;
+  }
+  a:hover {
+    color: var(--tx);
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ac);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Liquid-glass surfaces (student header and bottom nav, admin mobile nav). */
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid var(--glassbd);
+  }
+  /* Popover menus, dialogs, sheets. */
+  .glass-menu {
+    background: var(--menu);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid var(--glassbd);
+    box-shadow:
+      0 20px 48px rgba(0, 0, 0, 0.22),
+      0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+  /* Form field and label of the admin/platform panels (`.fld`, `.lbl` in the design). */
+  .fld {
+    width: 100%;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: 1px solid var(--bd);
+    border-radius: 12px;
+    background: var(--sf);
+    color: var(--tx);
+    font-size: 14px;
+    outline: none;
+    appearance: none;
+  }
+  .fld:focus-visible {
+    border-color: var(--ac);
+    outline: none;
+  }
+  .fld[aria-invalid='true'] {
+    border: 1.5px solid var(--dng);
+  }
+  .lbl {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tx2);
+    margin-bottom: 6px;
+  }
+}

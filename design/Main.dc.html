@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estudiante — Calendario de clases</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dt{--bg:#F5F7F9;--sf:#FFFFFF;--sf2:#EDF1F4;--tx:#0F1A24;--tx2:#44505C;--tx3:#5F6B79;--bd:#DFE5EA;--ac:#0A6E69;--acfg:#FFFFFF;--acs:#E1F2F0;--wbg:#FFF3E2;--wtx:#874A00;--wbd:#F3D5A8;--dng:#B42318;--glass:rgba(255,255,255,0.72);--glassbd:rgba(15,26,36,0.08);--glassac:rgba(10,110,105,0.12);--menu:rgba(255,255,255,0.9);--scrim:rgba(15,26,36,0.18);--badge:#D92D20;color-scheme:light;font-family:Inter,system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+.dt.dark{--bg:#0B1117;--sf:#131B23;--sf2:#1B252F;--tx:#E7EDF2;--tx2:#B1BDC8;--tx3:#8A99A8;--bd:#27333E;--ac:#2BB5AC;--acfg:#04211F;--acs:#123331;--wbg:#2A1E0D;--wtx:#F3B76A;--wbd:#4A3415;--dng:#FF8A7A;--glass:rgba(30,41,52,0.62);--glassbd:rgba(255,255,255,0.10);--glassac:rgba(43,181,172,0.18);--menu:rgba(27,37,47,0.92);--scrim:rgba(0,0,0,0.42);--badge:#E0352B;color-scheme:dark}
+.dt h1,.dt h2{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em}
+.dt button,.dt input,.dt select,.dt textarea{font-family:inherit}
+a{color:var(--ac)}a:hover{color:var(--tx)}
+</style>
+</helmet>
+<div class="{{rootCls}}" lang="{{lang}}" style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden">
+
+  <header style="position: absolute; left: 12px; right: 12px; top: 12px; z-index: 5; padding: 8px; border-radius: 26px; background: var(--glass); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); border: 1px solid var(--glassbd); box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.05)">
+    <div style="display: flex; align-items: center; gap: 10px; padding-left: 4px">
+      <div style="width: 36px; height: 36px; border-radius: 11px; background: {{school.bg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 13px; font-weight: 700">
+        <sc-if value="{{school.isHome}}" hint-placeholder-val="{{ true }}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v10h7z"></path><path d="M10 6.5 5 13h5"></path><path d="M3 17.5c1.5 0 2-1.2 3.5-1.2s2 1.2 3.5 1.2 2-1.2 3.5-1.2 2 1.2 3.5 1.2 2-1.2 3.5-1.2"></path></svg>
+        </sc-if>
+        <sc-if value="{{school.notHome}}" hint-placeholder-val="{{ false }}">
+          <span aria-hidden="true">{{school.ini}}</span>
+        </sc-if>
+      </div>
+      <div style="flex: 1; min-width: 0">
+        <h1 style="margin: 0; font-size: 19px; line-height: 1.2; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{school.name}}</h1>
+        <div style="font-size: 13px; color: var(--tx2); margin-top: 1px">{{t.month}}</div>
+      </div>
+      <button type="button" aria-label="{{t.prev}}" style="width: 40px; height: 44px; border: 0; border-radius: 14px; background: transparent; color: var(--tx2); display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      </button>
+      <button type="button" aria-label="{{t.next}}" style="width: 40px; height: 44px; border: 0; border-radius: 14px; background: transparent; color: var(--tx2); display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+      </button>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-top: 6px">
+      <sc-for list="{{week}}" as="d" hint-placeholder-count="7">
+        <button type="button" onClick="{{d.pick}}" aria-label="{{d.aria}}" style="height: 58px; padding: 0; border: 0; border-radius: 18px; background: {{d.bg}}; color: {{d.fg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer">
+          <span style="font-size: 12px; font-weight: 500; color: {{d.sub}}">{{d.wd}}</span>
+          <span style="font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums">{{d.n}}</span>
+          <span style="width: 5px; height: 5px; border-radius: 3px; background: {{d.dot}}"></span>
+        </button>
+      </sc-for>
+    </div>
+  </header>
+
+  <div style="position: absolute; inset: 0; overflow-y: auto; padding: 140px 20px 116px">
+    <sc-if value="{{hold}}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--wbg); border: 1px solid var(--wbd); color: var(--wtx); display: flex; gap: 10px; align-items: flex-start">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M10 9v6M14 9v6"></path></svg>
+        <div style="font-size: 13px; line-height: 1.45">
+          <div style="font-weight: 600; font-size: 14px; margin-bottom: 2px">{{t.holdTitle}}</div>
+          {{t.holdText}}
+        </div>
+      </div>
+    </sc-if>
+    <sc-for list="{{agenda}}" as="g" hint-placeholder-count="3">
+      <section>
+        <div style="margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: var(--tx2)">{{g.label}}</div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <sc-for list="{{g.classes}}" as="c" hint-placeholder-count="2">
+            <article style="background: var(--sf); border: 1px solid var(--bd); border-radius: 16px; padding: 12px 12px 12px 14px; display: flex; align-items: center; gap: 12px">
+              <div style="width: 46px; flex-shrink: 0; font-variant-numeric: tabular-nums">
+                <div style="font-size: 15px; font-weight: 600">{{c.from}}</div>
+                <div style="font-size: 13px; color: var(--tx3)">{{c.to}}</div>
+              </div>
+              <div style="flex: 1; min-width: 0">
+                <div style="display: flex; align-items: center; gap: 7px">
+                  <span style="width: 9px; height: 9px; border-radius: 3px; background: {{c.color}}; opacity: {{c.dotOp}}; flex-shrink: 0"></span>
+                  <span style="font-size: 15px; font-weight: 600; line-height: 1.25; color: {{c.nameFg}}">{{c.name}}</span>
+                </div>
+                <div style="font-size: 13px; color: var(--tx3); margin-top: 3px">{{c.meta}}</div>
+              </div>
+              <sc-if value="{{c.isOpen}}" hint-placeholder-val="{{ true }}">
+                <button type="button" onClick="{{c.toggle}}" style="height: 44px; min-width: 104px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--ac); color: var(--acfg); font-size: 14px; font-weight: 600; cursor: pointer">{{c.lBook}}</button>
+              </sc-if>
+              <sc-if value="{{c.isBooked}}" hint-placeholder-val="{{ false }}">
+                <button type="button" onClick="{{c.toggle}}" aria-label="{{c.lBookedAria}}" style="height: 44px; min-width: 104px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--acs); color: var(--ac); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                  {{c.lBooked}}
+                </button>
+              </sc-if>
+              <sc-if value="{{c.isFull}}" hint-placeholder-val="{{ false }}">
+                <button type="button" disabled style="height: 44px; min-width: 104px; padding: 0 14px; border: 1px solid var(--bd); border-radius: 12px; background: transparent; color: var(--tx3); font-size: 14px; font-weight: 600">{{c.lFull}}</button>
+              </sc-if>
+              <sc-if value="{{c.isClash}}" hint-placeholder-val="{{ false }}">
+                <button type="button" disabled aria-label="{{c.clashAria}}" style="height: 44px; min-width: 104px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--sf2); color: var(--tx3); font-size: 14px; font-weight: 600">{{c.lBook}}</button>
+              </sc-if>
+              <sc-if value="{{c.isHold}}" hint-placeholder-val="{{ false }}">
+                <button type="button" disabled style="height: 44px; min-width: 104px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--sf2); color: var(--tx3); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+                  {{c.lBook}}
+                </button>
+              </sc-if>
+            </article>
+          </sc-for>
+        </div>
+      </section>
+    </sc-for>
+    <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+      <div style="padding: 56px 12px; text-align: center; color: var(--tx3); font-size: 14px; line-height: 1.5">{{t.empty1}}<br>{{t.empty2}}</div>
+    </sc-if>
+  </div>
+
+  <nav aria-label="{{t.navAria}}" style="position: absolute; left: 24px; right: 24px; bottom: 22px; z-index: 5; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px; border-radius: 32px; background: var(--glass); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); border: 1px solid var(--glassbd); box-shadow: 0 12px 32px rgba(0,0,0,0.16), 0 2px 6px rgba(0,0,0,0.06)">
+    <button type="button" onClick="{{showAll}}" aria-pressed="{{allOn}}" style="height: 54px; border: 0; border-radius: 26px; background: {{allBg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: {{allFg}}; font-size: 11px; font-weight: {{allFw}}; cursor: pointer">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>
+      {{t.classes}}
+    </button>
+    <button type="button" onClick="{{showMine}}" aria-pressed="{{mineOn}}" aria-label="{{mineAria}}" style="height: 54px; border: 0; border-radius: 26px; background: {{mineBg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: {{mineFg}}; font-size: 11px; font-weight: {{mineFw}}; cursor: pointer">
+      <span style="position: relative; display: flex">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path><path d="M8.5 15l2.3 2.2 4.7-4.7"></path></svg>
+        <sc-if value="{{hasBooked}}" hint-placeholder-val="{{ true }}">
+          <span aria-hidden="true" style="position: absolute; top: -7px; right: -11px; min-width: 19px; height: 19px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: var(--badge); color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--sf)">{{bookedCount}}</span>
+        </sc-if>
+      </span>
+      {{t.bookings}}
+    </button>
+    <button type="button" onClick="{{toggleMenu}}" aria-haspopup="menu" aria-expanded="{{menuOnStr}}" aria-label="{{accAria}}" style="height: 54px; border: 0; border-radius: 26px; background: {{accBg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: {{accFg}}; font-size: 11px; font-weight: {{accFw}}; cursor: pointer">
+      <span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 12px; background: var(--acs); color: var(--ac); font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; letter-spacing: 0.02em">LM</span>
+      {{t.account}}
+    </button>
+  </nav>
+
+  <sc-if value="{{menuOn}}" hint-placeholder-val="{{ false }}">
+   <div style="position: absolute; inset: 0; z-index: 6">
+    <button type="button" aria-label="{{t.closeMenu}}" onClick="{{closeMenu}}" style="position: absolute; inset: 0; padding: 0; border: 0; background: var(--scrim); cursor: default"></button>
+    <div role="menu" aria-label="{{t.account}}" style="position: absolute; right: 16px; bottom: 102px; width: 300px; box-sizing: border-box; padding: 8px; border-radius: 24px; background: var(--menu); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); border: 1px solid var(--glassbd); box-shadow: 0 20px 48px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.08)">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 8px 10px 10px">
+        <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 22px; background: var(--acs); color: var(--ac); font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">LM</span>
+        <div style="min-width: 0">
+          <div style="font-size: 15px; font-weight: 600">Laura Martín</div>
+          <div style="font-size: 13px; color: var(--tx3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">+598 99 123 456</div>
+        </div>
+      </div>
+      <button type="button" role="menuitem" onClick="{{closeMenu}}" style="width: 100%; height: 44px; padding: 0 10px; border: 0; border-radius: 14px; background: transparent; color: var(--tx); display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--tx2)"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>
+        {{t.photo}}
+      </button>
+      <div role="group" aria-label="{{t.language}}" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 4px 0 10px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--tx2); flex-shrink: 0"><circle cx="12" cy="12" r="8.5"></circle><path d="M3.5 12h17M12 3.5c2.3 2.4 3.5 5.2 3.5 8.5s-1.2 6.1-3.5 8.5c-2.3-2.4-3.5-5.2-3.5-8.5s1.2-6.1 3.5-8.5z"></path></svg>
+        <span style="flex: 1; min-width: 0; font-size: 14px; font-weight: 500">{{t.language}}</span>
+        <div style="display: flex; gap: 2px; padding: 3px; border: 1px solid var(--bd); border-radius: 14px">
+          <button type="button" role="menuitemradio" aria-checked="{{esOn}}" lang="es" onClick="{{setEs}}" style="height: 38px; padding: 0 12px; border: 0; border-radius: 11px; background: {{esBg}}; color: {{esFg}}; font-size: 13px; font-weight: {{esFw}}; cursor: pointer">Español</button>
+          <button type="button" role="menuitemradio" aria-checked="{{enOn}}" lang="en" onClick="{{setEn}}" style="height: 38px; padding: 0 12px; border: 0; border-radius: 11px; background: {{enBg}}; color: {{enFg}}; font-size: 13px; font-weight: {{enFw}}; cursor: pointer">English</button>
+        </div>
+      </div>
+      <div style="height: 1px; background: var(--bd); margin: 6px 10px"></div>
+      <div style="padding: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--tx3)">{{t.schoolsTitle}}</div>
+      <sc-for list="{{schools}}" as="sch" hint-placeholder-count="3">
+        <button type="button" role="menuitemradio" aria-checked="{{sch.checked}}" onClick="{{sch.pick}}" style="width: 100%; min-height: 52px; padding: 6px 10px; border: 0; border-radius: 14px; background: {{sch.rowBg}}; color: var(--tx); display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer">
+          <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 10px; background: {{sch.bg}}; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{sch.ini}}</span>
+          <span style="flex: 1; min-width: 0">
+            <span style="display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{sch.name}}</span>
+            <span style="display: block; font-size: 12px; color: var(--tx3); margin-top: 1px">{{sch.sub}}</span>
+          </span>
+          <sc-if value="{{sch.on}}" hint-placeholder-val="{{ false }}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--ac); flex-shrink: 0"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+          </sc-if>
+        </button>
+      </sc-for>
+      <div style="height: 1px; background: var(--bd); margin: 6px 10px"></div>
+      <a href="StudentSignIn.dc.html" role="menuitem" style="height: 44px; padding: 0 10px; border-radius: 14px; color: var(--dng); display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; text-decoration: none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10"></path><path d="M15 8l4 4-4 4M19 12H9"></path></svg>
+        {{t.logout}}
+      </a>
+    </div>
+   </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"hold":{"editor":"boolean","default":false},"menu":{"editor":"boolean","default":false},"lang":{"editor":"enum","options":["es","en"],"default":"es"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { booked: { k1: true, p1: true }, view: 'all', day: 8, menu: !!(props && props.menu), school: 'nr', lang: (props && props.lang) === 'en' ? 'en' : 'es' };
+  }
+  renderVals() {
+    const hold = this.props.hold ?? false;
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const s = this.state || {};
+    const booked = hold ? {} : (s.booked || {});
+    const view = s.view || 'all';
+    const sel = s.day || 8;
+    const T = {
+      es: {
+        month: 'Diciembre 2026', prev: 'Semana anterior', next: 'Semana siguiente',
+        holdTitle: 'Tu cuenta está en pausa', holdText: 'Podés ver las clases, pero no anotarte. Escribile al club para reactivarla.',
+        book: 'Anotarme', booked: 'Reservado', bookedAria: 'Reservado. Tocá para cancelar el turno', full: 'Agotado',
+        empty1: 'Todavía no tenés turnos reservados.', empty2: 'Elegí una clase en «Clases».',
+        navAria: 'Vista', classes: 'Clases', bookings: 'Turnos', account: 'Cuenta',
+        closeMenu: 'Cerrar menú', photo: 'Agregar o cambiar foto', language: 'Idioma', schoolsTitle: 'Tus escuelas', logout: 'Salir',
+        wd: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+        labels: ['lun 7 dic', 'Hoy · mar 8 dic', 'Mañana · mié 9 dic', 'jue 10 dic', 'vie 11 dic', 'sáb 12 dic', 'dom 13 dic'],
+        left: (n) => n === 1 ? 'queda 1 lugar' : 'quedan ' + n + ' lugares', none: 'sin lugares',
+        overlap: (x) => 'Se superpone con ' + x,
+        clashAria: (x, a, b) => 'No disponible: se superpone con ' + x + ' de ' + a + ' a ' + b,
+        nb: (n) => n === 0 ? 'Sin turnos' : (n === 1 ? '1 turno reservado' : n + ' turnos reservados'),
+        mineAria: (n) => n ? 'Turnos · ' + n + (n === 1 ? ' reservado' : ' reservados') : 'Turnos'
+      },
+      en: {
+        month: 'December 2026', prev: 'Previous week', next: 'Next week',
+        holdTitle: 'Your account is on hold', holdText: "You can see the classes but can't book. Contact your club to reactivate it.",
+        book: 'Book', booked: 'Booked', bookedAria: 'Booked. Tap to cancel', full: 'Full',
+        empty1: "You don't have any bookings yet.", empty2: 'Pick a class in “Classes”.',
+        navAria: 'View', classes: 'Classes', bookings: 'Bookings', account: 'Account',
+        closeMenu: 'Close menu', photo: 'Add or change photo', language: 'Language', schoolsTitle: 'Your schools', logout: 'Log out',
+        wd: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        labels: ['Mon, Dec 7', 'Today · Tue, Dec 8', 'Tomorrow · Wed, Dec 9', 'Thu, Dec 10', 'Fri, Dec 11', 'Sat, Dec 12', 'Sun, Dec 13'],
+        left: (n) => n === 1 ? '1 spot left' : n + ' spots left', none: 'no spots left',
+        overlap: (x) => 'Overlaps with ' + x,
+        clashAria: (x, a, b) => 'Unavailable: overlaps with ' + x + ' from ' + a + ' to ' + b,
+        nb: (n) => n === 0 ? 'No bookings' : (n === 1 ? '1 booking' : n + ' bookings'),
+        mineAria: (n) => n ? 'Bookings · ' + n : 'Bookings'
+      }
+    };
+    const lang = s.lang === 'en' ? 'en' : 'es';
+    const t = T[lang];
+    const R = '#E5484D', G = '#46A758', B = '#3E63DD', O = '#F76B15', S = '#0797D6';
+    const days = [
+      { n: 7, wd: 'Lun', label: 'lun 7 dic', list: [] },
+      { n: 8, wd: 'Mar', label: 'Hoy · mar 8 dic', list: [
+        ['k1', 'Kayak Surf', R, '08:00', '10:00', '2 h', 4],
+        ['s1', 'SUP', G, '09:00', '11:00', '2 h', 3]] },
+      { n: 9, wd: 'Mié', label: 'Mañana · mié 9 dic', list: [
+        ['l1', 'Láser', B, '09:00', '11:00', '2 h', 5],
+        ['w1', 'Windsurf · Wingfoil', S, '11:00', '13:00', '2 h', 0]] },
+      { n: 10, wd: 'Jue', label: 'jue 10 dic', list: [
+        ['t1', 'Kayak Todes', R, '08:00', '10:00', '2 h', 6],
+        ['p1', 'Pampero', O, '10:00', '11:30', '1 h 30 min', 2]] },
+      { n: 11, wd: 'Vie', label: 'vie 11 dic', list: [] },
+      { n: 12, wd: 'Sáb', label: 'sáb 12 dic', list: [
+        ['s2', 'SUP', G, '09:00', '11:00', '2 h', 7],
+        ['l2', 'Láser', B, '11:00', '13:00', '2 h', 4],
+        ['w2', 'Windsurf · Wingfoil', S, '14:30', '16:30', '2 h', 6],
+        ['p2', 'Pampero', O, '14:30', '16:00', '1 h 30 min', 3],
+        ['v2', 'Kayak Travesía', R, '16:00', '18:00', '2 h', 8]] },
+      { n: 13, wd: 'Dom', label: 'dom 13 dic', list: [
+        ['t2', 'Kayak Todes', R, '09:30', '11:30', '2 h', 9]] }
+    ];
+    days.forEach((d, i) => { d.wd = t.wd[i]; d.label = t.labels[i]; });
+    const toggle = (id) => () => {
+      if (hold) return;
+      const b = Object.assign({}, (this.state && this.state.booked) || {});
+      if (b[id]) delete b[id]; else b[id] = true;
+      this.setState({ booked: b });
+    };
+    const mins = (t) => { const p = t.split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+    const agenda = [];
+    days.forEach((d) => {
+      if (d.n < sel) return;
+      const mine = d.list.filter((r) => booked[r[0]]);
+      const classes = d.list.map((r) => {
+        const id = r[0], left = r[6];
+        const isBooked = !!booked[id];
+        const full = left === 0 && !isBooked;
+        const clash = isBooked || full ? null : mine.find((b) => mins(r[3]) < mins(b[4]) && mins(b[3]) < mins(r[4]));
+        const clashOn = !hold && !!clash;
+        return {
+          id: id, name: r[1], color: r[2], from: r[3], to: r[4],
+          meta: clashOn ? t.overlap(clash[1]) : r[5] + ' · ' + (full ? t.none : t.left(left)),
+          nameFg: clashOn ? 'var(--tx2)' : 'var(--tx)',
+          dotOp: clashOn ? '0.4' : '1',
+          clashAria: clashOn ? t.clashAria(clash[1], clash[3], clash[4]) : '',
+          lBook: t.book, lBooked: t.booked, lBookedAria: t.bookedAria, lFull: t.full,
+          isBooked: !hold && isBooked,
+          isOpen: !hold && !isBooked && !full && !clash,
+          isFull: !hold && full,
+          isClash: clashOn,
+          isHold: hold,
+          toggle: toggle(id)
+        };
+      }).filter((c) => view === 'all' || c.isBooked);
+      if (classes.length) agenda.push({ label: d.label, classes: classes });
+    });
+    const week = days.map((d) => {
+      const on = d.n === sel;
+      return {
+        n: d.n, wd: d.wd, aria: d.label,
+        bg: on ? 'var(--ac)' : 'transparent',
+        fg: on ? 'var(--acfg)' : (d.n < 8 ? 'var(--tx3)' : 'var(--tx)'),
+        sub: on ? 'var(--acfg)' : 'var(--tx3)',
+        dot: d.list.length ? (on ? 'var(--acfg)' : 'var(--ac)') : 'transparent',
+        pick: () => this.setState({ day: d.n })
+      };
+    });
+    const menuOn = !!s.menu;
+    const nBooked = Object.keys(booked).length;
+    const cur = s.school || 'nr';
+    const schoolRows = [
+      { id: 'nr', name: 'Náutico Ribera', ini: 'NR', bg: '#0A6E69', sub: t.nb(nBooked) },
+      { id: 'rd', name: 'Club de Remo Delta', ini: 'RD', bg: '#3E63DD', sub: t.nb(1) },
+      { id: 'pb', name: 'Escuela de Surf Punta Brava', ini: 'PB', bg: '#C2410C', sub: t.nb(0) }
+    ];
+    const schools = schoolRows.map((x) => ({
+      name: x.name, ini: x.ini, bg: x.bg, sub: x.sub,
+      on: x.id === cur, checked: x.id === cur ? 'true' : 'false',
+      rowBg: x.id === cur ? 'var(--glassac)' : 'transparent',
+      pick: () => this.setState({ school: x.id, menu: false })
+    }));
+    const curRow = schoolRows.find((x) => x.id === cur) || schoolRows[0];
+    const pill = (on) => ({ bg: on ? 'var(--glassac)' : 'transparent', fg: on ? 'var(--ac)' : 'var(--tx2)', fw: on ? '600' : '500' });
+    const seg = (on) => ({ bg: on ? 'var(--ac)' : 'transparent', fg: on ? 'var(--acfg)' : 'var(--tx2)', fw: on ? '600' : '500' });
+    const a = pill(view === 'all' && !menuOn), m = pill(view === 'mine' && !menuOn), acc = pill(menuOn);
+    return {
+      rootCls: 'dt' + (dark ? ' dark' : ''),
+      hold: hold, week: week, agenda: agenda, empty: agenda.length === 0,
+      bookedCount: nBooked, hasBooked: nBooked > 0,
+      mineAria: t.mineAria(nBooked),
+      t: t, lang: lang, accAria: t.account + ' · Laura Martín',
+      esOn: lang === 'es' ? 'true' : 'false', enOn: lang === 'en' ? 'true' : 'false',
+      esBg: seg(lang === 'es').bg, esFg: seg(lang === 'es').fg, esFw: seg(lang === 'es').fw,
+      enBg: seg(lang === 'en').bg, enFg: seg(lang === 'en').fg, enFw: seg(lang === 'en').fw,
+      setEs: () => this.setState({ lang: 'es' }), setEn: () => this.setState({ lang: 'en' }),
+      allBg: a.bg, allFg: a.fg, allFw: a.fw, allOn: view === 'all' ? 'true' : 'false',
+      mineBg: m.bg, mineFg: m.fg, mineFw: m.fw, mineOn: view === 'mine' ? 'true' : 'false',
+      accBg: acc.bg, accFg: acc.fg, accFw: acc.fw,
+      menuOn: menuOn, menuOnStr: menuOn ? 'true' : 'false',
+      school: { name: curRow.name, ini: curRow.ini, bg: curRow.bg, isHome: curRow.id === 'nr', notHome: curRow.id !== 'nr' },
+      schools: schools,
+      showAll: () => this.setState({ view: 'all' }),
+      showMine: () => this.setState({ view: 'mine' }),
+      toggleMenu: () => this.setState({ menu: !(this.state && this.state.menu) }),
+      closeMenu: () => this.setState({ menu: false })
+    };
+  }
+}
+</script>
+</body>
+</html>
