@@ -214,7 +214,7 @@ export function BookingList({ bookings, tz, today, now, busy, onCancel }: Bookin
                 color={b.activity.color}
                 name={b.activity.name}
                 dim={cancelled}
-                meta={cancelled ? t('class.cancelledByGym') : `${formatDuration(minutes)} · ${b.schedule.name}`}
+                meta={cancelled ? t('class.cancelledByGym') : formatDuration(minutes)}
                 action={
                   cancelled ? undefined : (
                     <ClassButton

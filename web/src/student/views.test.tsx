@@ -95,7 +95,7 @@ describe('BookingList', () => {
       />,
     )
     expect(screen.getByRole('heading', { name: 'Mañana · mié 9 dic' })).toBeInTheDocument()
-    expect(screen.getByText('1 h 30 min · Adultos')).toBeInTheDocument()
+    expect(screen.getByText('1 h 30 min')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Reservado. Tocá para cancelar el turno' }))
     expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 7, name: 'Pampero' }))
   })

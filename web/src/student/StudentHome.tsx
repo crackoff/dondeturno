@@ -7,14 +7,14 @@ import { useLogout } from '@/api/auth'
 import { useAuthedMe } from '@/api/me'
 import type { Me, Membership } from '@/api/types'
 import { GymSuspended } from '@/app/screens'
-import { dayKey, formatTimeRange } from '@/i18n/format'
+import { dayKey, formatDayShort, formatTimeRange } from '@/i18n/format'
 import { useDocumentLang, useLocale } from '@/i18n/locale'
 import { useStudentT } from '@/i18n/student'
 import { defaultStudentMembership, findStudentMembership, rememberLastGym } from '@/lib/session'
 import { Alert, Avatar, Button, Dialog, GlassNav, GlassNavButton, IconCalendar, IconCalendarCheck, MessageScreen, toast } from '@/ui'
 import { AccountMenu } from './AccountMenu'
 import { studentErrorText, studentKeys, useBooking, useCalendar, useMyBookings, usePhotoDelete, usePhotoUpload, type BookingVars } from './api'
-import { addDays, dayLabel, weekDays, weekStart, type DayKey } from './dates'
+import { addDays, weekDays, weekStart, type DayKey } from './dates'
 import { useNow } from './useNow'
 import { WeekHeader } from './WeekHeader'
 import { Agenda, BookingList, ErrorState, LoadingState, type CancelTarget } from './views'
@@ -246,7 +246,7 @@ function StudentShell({ me, membership }: { me: Me; membership: Membership }): R
           <p className="m-0 text-[15px] leading-normal text-tx2">
             {t('cancel.text', {
               name: cancelTarget.name,
-              when: `${dayLabel(dayKey(cancelTarget.startsAt, tz), today, locale, { today: t('day.today'), tomorrow: t('day.tomorrow') })} · ${formatTimeRange(cancelTarget.startsAt, cancelTarget.endsAt, tz, locale)}`,
+              when: `${formatDayShort(cancelTarget.startsAt, tz, locale)} · ${formatTimeRange(cancelTarget.startsAt, cancelTarget.endsAt, tz, locale)}`,
             })}
           </p>
         )}
