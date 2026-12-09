@@ -1,17 +1,16 @@
-// Admin panel routes. Owner: phase-2 admin session. All components come from ./pages, loaded lazily,
-// so students never download admin code. Add pages here as children of `adminRoute`.
-import { createRoute, lazyRouteComponent } from '@tanstack/react-router'
+// Admin panel routes. Owner: phase-2 admin session. Components are loaded lazily, so students never
+// download admin code. Add pages here as children of `adminRoute`.
+import { createRoute, lazyRouteComponent, redirect } from '@tanstack/react-router'
+import type { Membership } from '@/api/types'
 import { authedRoute } from '@/app/root'
 import { redirectToAdminHome, requireStaff } from '@/lib/guards'
-
-const pages = () => import('./pages')
 
 export const adminRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: 'admin/$slug',
   // Admin or teacher of this gym; context gets `membership` (a suspended gym still passes: the layout shows the notice).
   beforeLoad: ({ context, params }) => requireStaff(context.me, params.slug),
-  component: lazyRouteComponent(pages, 'AdminLayout'),
+  component: lazyRouteComponent(() => import('./AdminLayout'), 'AdminLayout'),
 })
 
 const indexRoute = createRoute({
@@ -20,22 +19,50 @@ const indexRoute = createRoute({
   beforeLoad: ({ params }) => redirectToAdminHome(params.slug),
 })
 
-const scheduleRoute = createRoute({
+export interface ScheduleSearch {
+  /** Selected schedule id. */
+  horario?: number
+  /** Any day of the shown week (YYYY-MM-DD). */
+  semana?: string
+}
+
+export function validateScheduleSearch(search: Record<string, unknown>): ScheduleSearch {
+  const out: ScheduleSearch = {}
+  const id = Number(search.horario)
+  if (Number.isInteger(id) && id > 0) out.horario = id
+  if (typeof search.semana === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(search.semana)) out.semana = search.semana
+  return out
+}
+
+export const scheduleRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'horarios',
-  component: lazyRouteComponent(pages, 'SchedulePage'),
+  validateSearch: validateScheduleSearch,
+  component: lazyRouteComponent(() => import('./schedule/SchedulePage'), 'SchedulePage'),
 })
 
 const activitiesRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'actividades',
-  component: lazyRouteComponent(pages, 'ActivitiesPage'),
+  component: lazyRouteComponent(() => import('./activities/ActivitiesPage'), 'ActivitiesPage'),
 })
 
 const studentsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'estudiantes',
-  component: lazyRouteComponent(pages, 'StudentsPage'),
+  component: lazyRouteComponent(() => import('./students/StudentsPage'), 'StudentsPage'),
 })
 
-export const adminRoutes = [adminRoute.addChildren([indexRoute, scheduleRoute, activitiesRoute, studentsRoute])]
+/** "Equipo" is for gym admins only; teachers go back to Horarios. */
+function requireGymAdmin(membership: Membership, slug: string): void {
+  if (membership.role !== 'admin') throw redirect({ to: '/admin/$slug/horarios', params: { slug }, replace: true })
+}
+
+const staffRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'equipo',
+  beforeLoad: ({ context, params }) => requireGymAdmin(context.membership, params.slug),
+  component: lazyRouteComponent(() => import('./staff/StaffPage'), 'StaffPage'),
+})
+
+export const adminRoutes = [adminRoute.addChildren([indexRoute, scheduleRoute, activitiesRoute, studentsRoute, staffRoute])]
