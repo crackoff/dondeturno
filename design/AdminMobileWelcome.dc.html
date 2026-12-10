@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Admin móvil — Primeros pasos (escuela nueva)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dt{--bg:#F5F7F9;--sf:#FFFFFF;--sf2:#EDF1F4;--tx:#0F1A24;--tx2:#44505C;--tx3:#5F6B79;--bd:#DFE5EA;--ac:#0A6E69;--acfg:#FFFFFF;--acs:#E1F2F0;--wbg:#FFF3E2;--wtx:#874A00;--wbd:#F3D5A8;--dng:#B42318;--glass:rgba(255,255,255,0.72);--glassbd:rgba(15,26,36,0.08);--glassac:rgba(10,110,105,0.12);color-scheme:light;font-family:Inter,system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+.dt.dark{--bg:#0B1117;--sf:#131B23;--sf2:#1B252F;--tx:#E7EDF2;--tx2:#B1BDC8;--tx3:#8A99A8;--bd:#27333E;--ac:#2BB5AC;--acfg:#04211F;--acs:#123331;--wbg:#2A1E0D;--wtx:#F3B76A;--wbd:#4A3415;--dng:#FF8A7A;--glass:rgba(30,41,52,0.62);--glassbd:rgba(255,255,255,0.10);--glassac:rgba(43,181,172,0.18);color-scheme:dark}
+.dt h1,.dt h2{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em}
+.dt button,.dt input,.dt select,.dt textarea{font-family:inherit}
+.dt a{text-decoration:none}
+a{color:var(--ac)}a:hover{color:var(--tx)}
+</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; position: relative">
+
+  <header style="display: flex; align-items: center; gap: 12px; padding: 20px 20px 12px">
+    <div style="flex: 1; min-width: 0">
+      <div style="display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--tx3)">Yoga Malvín · Admin<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></div>
+      <h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700">Primeros pasos</h1>
+    </div>
+  </header>
+
+  <div style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 116px">
+    <p style="margin: 0 0 14px; font-size: 14px; line-height: 1.45; color: var(--tx2)">Tu escuela ya está creada. Con estos tres pasos tus estudiantes van a poder reservar desde el celular.</p>
+
+    <div style="background: var(--sf); border: 1px solid var(--bd); border-radius: 16px; overflow: hidden">
+      <sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+        <a href="{{s.href}}" style="display: flex; align-items: center; gap: 12px; padding: 14px 10px 14px 14px; border-top: {{s.line}}; color: var(--tx)">
+          <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 16px; background: {{s.nBg}}; color: {{s.nFg}}; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{s.n}}</span>
+          <span style="flex: 1; min-width: 0">
+            <span style="display: block; font-size: 15px; font-weight: 600">{{s.title}}</span>
+            <span style="display: block; font-size: 13px; line-height: 1.4; color: var(--tx3); margin-top: 2px">{{s.text}}</span>
+          </span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--tx3); flex-shrink: 0"><path d="M9 6l6 6-6 6"></path></svg>
+        </a>
+      </sc-for>
+    </div>
+
+    <a href="AdminActivities.dc.html" style="margin-top: 12px; height: 54px; border-radius: 14px; background: var(--ac); color: var(--acfg); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Crear la primera actividad</a>
+
+    <div style="margin: 20px 0 8px; font-size: 13px; font-weight: 600; color: var(--tx2)">El link de tu escuela</div>
+    <div style="display: flex; align-items: center; gap: 8px; height: 48px; box-sizing: border-box; padding: 0 4px 0 14px; border: 1px solid var(--bd); border-radius: 14px; background: var(--sf)">
+      <span style="flex: 1; min-width: 0; font-size: 15px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">dondeturno.app/g/<span style="font-weight: 600; color: var(--tx)">yoga-malvin</span></span>
+      <button type="button" onClick="{{copy}}" style="height: 40px; padding: 0 12px; border: 0; border-radius: 11px; background: transparent; color: var(--ac); font-size: 14px; font-weight: 600; cursor: pointer">{{copyLabel}}</button>
+    </div>
+    <p style="margin: 8px 4px 0; font-size: 13px; line-height: 1.45; color: var(--tx3)">Solo entran las personas que diste de alta con su celular.</p>
+
+    <div style="margin-top: 16px; padding: 12px 14px; border-radius: 14px; background: var(--acs); font-size: 13px; line-height: 1.45; color: var(--tx2)"><span style="font-weight: 600; color: var(--tx)">Gratis para siempre.</span> Lo único pago es opcional: el logo de tu escuela.</div>
+  </div>
+
+  <nav aria-label="Secciones" style="position: absolute; left: 24px; right: 24px; bottom: 22px; z-index: 5; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 6px; border-radius: 32px; background: var(--glass); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); border: 1px solid var(--glassbd); box-shadow: 0 12px 32px rgba(0,0,0,0.16), 0 2px 6px rgba(0,0,0,0.06)">
+    <a href="AdminMobileSchedule.dc.html" aria-current="page" style="height: 54px; border-radius: 26px; background: var(--glassac); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--ac); font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>
+      Horarios
+    </a>
+    <a href="AdminActivities.dc.html" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5z"></path><path d="M3 13l9 5 9-5"></path></svg>
+      Actividades
+    </a>
+    <a href="AdminMobileStudents.dc.html" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"></path><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"></path></svg>
+      Estudiantes
+    </a>
+    <a href="AdminMobileStudents.dc.html" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"></path><path d="M9 12l2 2 4-4"></path></svg>
+      Equipo
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { copied: false };
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const raw = [
+      ['Creá tus actividades', 'Los tipos de clase que das, con su color, duración y cupo.', 'AdminActivities.dc.html'],
+      ['Armá tu primer horario', 'Una grilla semanal con las clases que se repiten.', 'AdminMobileSchedule.dc.html'],
+      ['Sumá a tus estudiantes', 'Con nombre y celular. Les llega un SMS para entrar.', 'AdminMobileStudents.dc.html']
+    ];
+    const steps = raw.map((r, i) => ({
+      n: String(i + 1), title: r[0], text: r[1], href: r[2],
+      line: i ? '1px solid var(--bd)' : '0',
+      nBg: i === 0 ? 'var(--ac)' : 'var(--sf2)', nFg: i === 0 ? 'var(--acfg)' : 'var(--tx2)'
+    }));
+    const copied = !!(this.state && this.state.copied);
+    return {
+      rootCls: 'dt' + (dark ? ' dark' : ''),
+      steps: steps, copyLabel: copied ? 'Copiado' : 'Copiar',
+      copy: () => this.setState({ copied: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Correo — Link para entrar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dt{--bg:#F5F7F9;--sf:#FFFFFF;--sf2:#EDF1F4;--tx:#0F1A24;--tx2:#44505C;--tx3:#5F6B79;--bd:#DFE5EA;--ac:#0A6E69;--acfg:#FFFFFF;--acs:#E1F2F0;color-scheme:light;font-family:Inter,system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+.dt.dark{--bg:#0B1117;--sf:#131B23;--sf2:#1B252F;--tx:#E7EDF2;--tx2:#B1BDC8;--tx3:#8A99A8;--bd:#27333E;--ac:#2BB5AC;--acfg:#04211F;--acs:#123331;color-scheme:dark}
+.dt h1{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em}
+.dt a{text-decoration:none}
+.dt .meta{display:grid;grid-template-columns:96px 1fr;gap:6px 12px;margin:0;font-size:14px;line-height:1.45}
+.dt .meta dt{color:var(--tx3)}
+.dt .meta dd{margin:0;min-width:0;overflow-wrap:anywhere}
+a{color:var(--ac)}a:hover{color:var(--tx)}
+</style>
+</helmet>
+<div class="{{rootCls}}" style="box-sizing: border-box; width: 720px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+
+  <!-- How the message shows in the inbox: not part of the email body -->
+  <dl class="meta" style="padding: 16px 20px; border: 1px solid var(--bd); border-radius: 16px; background: var(--sf)">
+    <dt>Asunto</dt><dd style="font-weight: 600">Tu link para entrar a DondeTurno</dd>
+    <dt>De</dt><dd>DondeTurno <span style="color: var(--tx3)">&lt;no-responder@dondeturno.app&gt;</span></dd>
+    <dt>Para</dt><dd>valentina@yogamalvin.uy</dd>
+    <dt>Vista previa</dt><dd style="color: var(--tx2)">Vence en 15 minutos y sirve una sola vez.</dd>
+  </dl>
+
+  <!-- Email body -->
+  <div style="padding: 32px 24px 28px; border-radius: 16px; background: var(--sf2); display: flex; flex-direction: column; align-items: center">
+    <div style="box-sizing: border-box; width: 100%; max-width: 560px; padding: 32px 36px 32px; border: 1px solid var(--bd); border-radius: 16px; background: var(--sf)">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="36" height="36" viewBox="0 0 1024 1024" aria-hidden="true" style="display: block; flex-shrink: 0"><defs><linearGradient id="dtEmG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16A79E"></stop><stop offset="1" stop-color="#075A55"></stop></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#dtEmG)"></rect><g transform="rotate(-12 512 512) translate(512 512) scale(1.25) translate(-512 -512)"><path transform="translate(0 22)" d="M260 312H764a48 48 0 0 1 48 48V460a52 52 0 0 0 0 104V664a48 48 0 0 1-48 48H260a48 48 0 0 1-48-48V564a52 52 0 0 0 0-104V360a48 48 0 0 1 48-48z" fill="#02312E" opacity="0.28"></path><path d="M260 312H764a48 48 0 0 1 48 48V460a52 52 0 0 0 0 104V664a48 48 0 0 1-48 48H260a48 48 0 0 1-48-48V564a52 52 0 0 0 0-104V360a48 48 0 0 1 48-48z" fill="#F5FBFA"></path><path d="M404 344V680" stroke="#A8D5D0" stroke-width="12" stroke-linecap="round" stroke-dasharray="4 30"></path><circle cx="308" cy="512" r="34" fill="#0A6E69"></circle><g transform="translate(606 512) scale(0.9) translate(-606 -512)"><rect x="578" y="360" width="56" height="34" rx="10" fill="#0A6E69"></rect><rect x="594" y="388" width="24" height="30" fill="#0A6E69"></rect><rect x="688" y="398" width="30" height="44" rx="10" fill="#0A6E69" transform="rotate(45 703 420)"></rect><circle cx="606" cy="540" r="118" fill="none" stroke="#0A6E69" stroke-width="36"></circle><path d="M606 540L660 486" stroke="#0A6E69" stroke-width="30" stroke-linecap="round"></path><circle cx="606" cy="540" r="20" fill="#0A6E69"></circle></g></g></svg>
+        <span style="font-size: 17px; font-weight: 700; font-family: 'Space Grotesk', Inter, sans-serif">DondeTurno</span>
+      </div>
+
+      <h1 style="margin: 28px 0 0; font-size: 28px; line-height: 1.15; font-weight: 700">Tu link para entrar</h1>
+      <p style="margin: 12px 0 0; font-size: 16px; line-height: 1.55; color: var(--tx2)">Pediste entrar a DondeTurno con <strong style="font-weight: 600; color: var(--tx)">valentina@yogamalvin.uy</strong>. Tocá el botón y listo: no hace falta contraseña.</p>
+
+      <a href="SchoolRegister.dc.html" style="margin-top: 24px; height: 52px; border-radius: 14px; background: var(--ac); display: flex; align-items: center; justify-content: center; color: var(--acfg); font-size: 16px; font-weight: 600">Entrar a DondeTurno</a>
+
+      <div style="margin-top: 16px; display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--acs); font-size: 14px; line-height: 1.45; color: var(--tx)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--ac); flex-shrink: 0; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 7.5V12l3 2"></path></svg>
+        <span>El link vence en <strong style="font-weight: 600">15 minutos</strong> y sirve <strong style="font-weight: 600">una sola vez</strong>.</span>
+      </div>
+
+      <div style="height: 1px; margin: 28px 0 0; background: var(--bd)"></div>
+
+      <p style="margin: 20px 0 0; font-size: 14px; line-height: 1.5; color: var(--tx2)">¿El botón no funciona? Copiá este link y pegalo en tu navegador:</p>
+      <div style="margin-top: 8px; padding: 10px 12px; border: 1px solid var(--bd); border-radius: 10px; background: var(--bg); font-size: 14px; line-height: 1.4; color: var(--ac); overflow-wrap: anywhere">https://dondeturno.app/l/K7Q2X9PM</div>
+
+      <p style="margin: 20px 0 0; font-size: 14px; line-height: 1.5; color: var(--tx2)">Si no pediste este correo, ignoralo. Nadie puede entrar sin este link.</p>
+    </div>
+
+    <div style="box-sizing: border-box; width: 100%; max-width: 560px; padding: 20px 12px 0; text-align: center; font-size: 12px; line-height: 1.6; color: var(--tx3)">
+      <div>Te lo enviamos a valentina@yogamalvin.uy porque alguien pidió entrar con ese correo.</div>
+      <div style="margin-top: 6px">DondeTurno · <a href="Legal.dc.html" style="color: var(--tx2); font-weight: 500">Términos</a> · <a href="LegalPrivacy.dc.html" style="color: var(--tx2); font-weight: 500">Privacidad</a></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":720,"height":842}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    return { rootCls: 'dt' + (dark ? ' dark' : '') };
+  }
+}
+</script>
+</body>
+</html>

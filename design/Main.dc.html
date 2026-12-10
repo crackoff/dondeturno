@@ -29,6 +29,9 @@ a{color:var(--ac)}a:hover{color:var(--tx)}
         <sc-if value="{{school.notHome}}" hint-placeholder-val="{{ false }}">
           <span aria-hidden="true">{{school.ini}}</span>
         </sc-if>
+        <sc-if value="{{school.isLogo}}" hint-placeholder-val="{{ false }}">
+          <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true" style="display: block; border-radius: 11px; flex-shrink: 0"><rect width="64" height="64" fill="#0E2A47"></rect><circle cx="46" cy="18" r="7" fill="#F5A524"></circle><path d="M30 11v30h19z" fill="#FFFFFF"></path><path d="M26 18 13 41h13z" fill="#9FD3E6"></path><path d="M12 45h40l-5 6H17z" fill="#FFFFFF"></path><path d="M0 55c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3v9H0z" fill="#1C7FB5"></path></svg>
+        </sc-if>
       </div>
       <div style="flex: 1; min-width: 0">
         <h1 style="margin: 0; font-size: 19px; line-height: 1.2; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{school.name}}</h1>
@@ -157,7 +160,12 @@ a{color:var(--ac)}a:hover{color:var(--tx)}
       <div style="padding: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--tx3)">{{t.schoolsTitle}}</div>
       <sc-for list="{{schools}}" as="sch" hint-placeholder-count="3">
         <button type="button" role="menuitemradio" aria-checked="{{sch.checked}}" onClick="{{sch.pick}}" style="width: 100%; min-height: 52px; padding: 6px 10px; border: 0; border-radius: 14px; background: {{sch.rowBg}}; color: var(--tx); display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer">
-          <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 10px; background: {{sch.bg}}; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{sch.ini}}</span>
+          <sc-if value="{{sch.noLogo}}" hint-placeholder-val="{{ true }}">
+            <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 10px; background: {{sch.bg}}; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{sch.ini}}</span>
+          </sc-if>
+          <sc-if value="{{sch.hasLogo}}" hint-placeholder-val="{{ false }}">
+            <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true" style="display: block; border-radius: 10px; flex-shrink: 0"><rect width="64" height="64" fill="#0E2A47"></rect><circle cx="46" cy="18" r="7" fill="#F5A524"></circle><path d="M30 11v30h19z" fill="#FFFFFF"></path><path d="M26 18 13 41h13z" fill="#9FD3E6"></path><path d="M12 45h40l-5 6H17z" fill="#FFFFFF"></path><path d="M0 55c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3v9H0z" fill="#1C7FB5"></path></svg>
+          </sc-if>
           <span style="flex: 1; min-width: 0">
             <span style="display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{sch.name}}</span>
             <span style="display: block; font-size: 12px; color: var(--tx3); margin-top: 1px">{{sch.sub}}</span>
@@ -177,7 +185,7 @@ a{color:var(--ac)}a:hover{color:var(--tx)}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"hold":{"editor":"boolean","default":false},"menu":{"editor":"boolean","default":false},"lang":{"editor":"enum","options":["es","en"],"default":"es"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"hold":{"editor":"boolean","default":false},"menu":{"editor":"boolean","default":false},"logo":{"editor":"boolean","default":false},"lang":{"editor":"enum","options":["es","en"],"default":"es"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   constructor(props) {
     super(props);
@@ -185,6 +193,7 @@ class Component extends DCLogic {
   }
   renderVals() {
     const hold = this.props.hold ?? false;
+    const logoOn = !!(this.props.logo ?? false);
     const dark = (this.props.theme ?? 'light') === 'dark';
     const s = this.state || {};
     const booked = hold ? {} : (s.booked || {});
@@ -302,6 +311,7 @@ class Component extends DCLogic {
     ];
     const schools = schoolRows.map((x) => ({
       name: x.name, ini: x.ini, bg: x.bg, sub: x.sub,
+      hasLogo: logoOn && x.id === 'nr', noLogo: !(logoOn && x.id === 'nr'),
       on: x.id === cur, checked: x.id === cur ? 'true' : 'false',
       rowBg: x.id === cur ? 'var(--glassac)' : 'transparent',
       pick: () => this.setState({ school: x.id, menu: false })
@@ -324,7 +334,7 @@ class Component extends DCLogic {
       mineBg: m.bg, mineFg: m.fg, mineFw: m.fw, mineOn: view === 'mine' ? 'true' : 'false',
       accBg: acc.bg, accFg: acc.fg, accFw: acc.fw,
       menuOn: menuOn, menuOnStr: menuOn ? 'true' : 'false',
-      school: { name: curRow.name, ini: curRow.ini, bg: curRow.bg, isHome: curRow.id === 'nr', notHome: curRow.id !== 'nr' },
+      school: { name: curRow.name, ini: curRow.ini, bg: curRow.bg, isHome: curRow.id === 'nr' && !logoOn, isLogo: curRow.id === 'nr' && logoOn, notHome: curRow.id !== 'nr' },
       schools: schools,
       showAll: () => this.setState({ view: 'all' }),
       showMine: () => this.setState({ view: 'mine' }),
