@@ -193,7 +193,7 @@ class Component extends DCLogic {
       layoutStyle: 'display: flex; flex-wrap: wrap; align-items: flex-start; gap: ' + (mobile ? '24px' : '32px 64px') + '; margin-top: ' + (mobile ? '24px' : '36px'),
       tocStyle: mobile
         ? 'flex: 1 1 100%; box-sizing: border-box; padding: 14px 16px 10px; border: 1px solid var(--bd); border-radius: 16px; background: var(--sf)'
-        : 'flex: 1 1 220px; max-width: 280px; position: sticky; top: 24px',
+        : 'flex: 1 1 220px; max-width: 280px',
       langs: [['es', 'ES'], ['en', 'EN']].map((l) => ({
         label: l[1], pressed: lang === l[0] ? 'true' : 'false', style: seg(lang === l[0]),
         pick: () => this.setState({ lang: l[0] })
