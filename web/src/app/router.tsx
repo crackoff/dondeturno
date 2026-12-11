@@ -1,5 +1,6 @@
 // The route tree. Each area keeps its routes in its own folder and exports one array:
 //   src/auth/routes.tsx      → authRoutes      (children of rootRoute)
+//   src/billing/routes.tsx   → billingRoutes   (children of rootRoute, lazy chunk)
 //   src/student/routes.tsx   → studentRoutes   (children of authedRoute)
 //   src/admin/routes.tsx     → adminRoutes     (children of authedRoute, lazy chunk)
 //   src/platform/routes.tsx  → platformRoutes  (children of authedRoute, lazy chunk)
@@ -8,6 +9,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
 import { adminRoutes } from '@/admin/routes'
 import { authRoutes } from '@/auth/routes'
+import { billingRoutes } from '@/billing/routes'
 import { platformRoutes } from '@/platform/routes'
 import { studentRoutes } from '@/student/routes'
 import { pageScrollerSelector, PendingScreen } from '@/ui'
@@ -16,6 +18,7 @@ import { ErrorScreen } from './screens'
 
 const routeTree = rootRoute.addChildren([
   ...authRoutes,
+  ...billingRoutes,
   authedRoute.addChildren([...studentRoutes, ...adminRoutes, ...platformRoutes]),
 ])
 

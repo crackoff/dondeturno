@@ -1,6 +1,6 @@
 # DondeTurno — Architecture
 
-Multi-tenant web app for gym class sign-up. Students book classes from a mobile calendar; gym admins and teachers manage activity types, schedules and students; the platform owner manages gyms. No payments in the app. Login is phone-only through SMS links. Market: Uruguay first, Argentina later.
+Multi-tenant web app for gym class sign-up. Students book classes from a mobile calendar; gym admins and teachers manage activity types, schedules and students; the platform owner manages gyms. Everything is free except one optional extra: a school can pay a yearly fee through Paddle to show its logo instead of its initials (§17). Login is phone-only through SMS links. Market: Uruguay first, Argentina later.
 
 Status: v1 architecture, 2026-12-08. Design: canvas "DondeTurno — Gym Registration Design".
 
@@ -20,7 +20,8 @@ Status: v1 architecture, 2026-12-08. Design: canvas "DondeTurno — Gym Registra
 | Auth | Phone (E.164) + single-use SMS link → opaque session cookie. No passwords, no emails |
 | Phones | Uruguay (+598), Argentina (+54) and Brazil (+55) only at launch, country chosen from a dropdown; the allowed list is one constant, so more countries can be added later |
 | SMS | Provider behind an interface (Twilio first), sent through a DB outbox |
-| Files | Profile photos in Cloudflare R2 |
+| Files | Profile photos and school logos in Cloudflare R2 |
+| Payments | Paddle Billing, only for the optional yearly school logo: Paddle.js overlay checkout from Paddle's CDN, signed webhooks, a few REST calls with `net/http` (no SDK). Paddle is the seller and invoices the customer (§17) |
 | Edge | Cloudflare proxy in front. The Go binary serves HTTPS on 443 itself with a Cloudflare Origin certificate and Authenticated Origin Pulls. No web server, no Docker |
 | Runtime | systemd service on a single Linux server |
 | Deploy | GitHub Actions builds and tests the binary (with the SPA embedded); `scripts/deploy.sh` downloads that artifact, uploads it and restarts the service |
@@ -187,6 +188,8 @@ Conventions: InnoDB, `utf8mb4` / `utf8mb4_unicode_520_ci` (accent-insensitive se
 | `auth_sessions` | `id`, `user_id`, `token_hash` (unique), `created_at`, `last_seen_at`, `expires_at`, `user_agent` |
 | `sms_outbox` | `id`, `phone_e164`, `body`, `status` (`pending`/`sent`/`failed`), `attempts`, `next_attempt_at`, `provider_msg_id`, `error`, `created_at` |
 | `audit_log` | `id`, `gym_id`, `actor_user_id`, `action`, `entity`, `entity_id`, `data` (JSON), `at` |
+| `gym_subscriptions` | `id`, `gym_id`, `paddle_subscription_id` (unique), `paddle_customer_id`, `status` (Paddle's: `active`/`trialing`/`past_due`/`paused`/`canceled`), `current_period_end`, `cancel_at_period_end`, `ended_at`, `paddle_updated_at` (newest Paddle change applied), `created_at`, `updated_at` |
+| `paddle_events` | `event_id` (primary key: each webhook is applied once), `event_type`, `occurred_at`, `received_at` |
 
 The name lives on the membership, so each gym keeps its own record of the person; the photo lives on the user and is the same everywhere.
 
@@ -247,9 +250,13 @@ All JSON. Errors: `{ "error": { "code": "phone_not_found", "message": "…" } }`
 | Admin · sessions | `POST /admin/{slug}/templates` · `PATCH/DELETE …/templates/{id}` · `POST /admin/{slug}/sessions` (one-time) · `PATCH …/sessions/{id}` · `POST …/sessions/{id}/cancel` · `GET …/sessions/{id}/roster` |
 | Admin · students | `GET /admin/{slug}/students?q=&status=` · `POST …/students` (sends SMS) · `PATCH …/students/{id}` · `POST …/students/{id}/hold` · `POST …/students/{id}/unhold` · `POST …/students/{id}/resend-link` |
 | Admin · staff | `GET/POST /admin/{slug}/staff` (`name`, `phone`, `role`: `admin`/`teacher`; sends SMS) · `PATCH/DELETE …/staff/{id}` |
+| Admin · school | `GET/PATCH /admin/{slug}/school` (data, logo state, checkout data) · `PUT/DELETE /admin/{slug}/logo` (multipart, only while paid) · `POST …/logo/portal` (Paddle customer portal link) · `POST …/logo/cancel` (no renewal) |
+| Billing | `GET /billing/config` (public: Paddle environment, client token, price) |
 | Platform | `GET/POST /platform/gyms` · `PATCH /platform/gyms/{id}` · `POST /platform/gyms/{id}/suspend` · `POST …/resume` |
 
-Authorization middleware: resolve session → user; for `/gyms/{slug}` and `/admin/{slug}` load the membership for `(user, gym)` with the needed role, put `gym_id` and `membership_id` in the request context. `/admin/{slug}` accepts `admin` or `teacher`; hold, unhold and staff endpoints require `admin`. `/platform` requires `is_platform_owner`.
+Authorization middleware: resolve session → user; for `/gyms/{slug}` and `/admin/{slug}` load the membership for `(user, gym)` with the needed role, put `gym_id` and `membership_id` in the request context. `/admin/{slug}` accepts `admin` or `teacher`; hold, unhold, staff, school and logo endpoints require `admin`. `/platform` requires `is_platform_owner`.
+
+Paddle's webhook is `POST /webhooks/paddle`, outside `/api/v1`: no session, no CSRF check; its signature is the authentication (§17).
 
 Health endpoints live on a second, plain-HTTP listener bound to `127.0.0.1:8081` only: `GET /healthz` (process up), `GET /readyz` (DB reachable, migrations done).
 
@@ -338,6 +345,7 @@ The manifest (from `vite-plugin-pwa`): `name` and `short_name` "DondeTurno", `la
 ## 11. Files (photos)
 
 - Upload: `PUT /me/photo` (multipart, ≤ 1 MB). The server decodes the image, re-encodes it as JPEG (drops metadata), stores it in R2 under a random key, saves the key on `users.photo_key`, deletes the old file.
+- School logo: `PUT /admin/{slug}/logo`, same checks and processing, key on `gyms.logo_key`. Allowed only while the logo is paid. The key stays when the payment lapses, so the logo comes back on renewal; the API sends `logo_url` only while it is paid.
 - Served from `https://media.dondeturno.app/{key}` with long cache headers. Nothing is stored on the server disk.
 
 ---
@@ -391,6 +399,11 @@ DT_R2_SECRET_ACCESS_KEY=… \
 DT_R2_MEDIA_BUCKET=dondeturno-media \
 DT_R2_BACKUP_BUCKET=dondeturno-backups \
 DT_MEDIA_URL=https://media.dondeturno.app \
+DT_PADDLE_ENV=production \
+DT_PADDLE_CLIENT_TOKEN=live_… \
+DT_PADDLE_PRICE_ID=pri_… \
+DT_PADDLE_API_KEY=pdl_live_apikey_… \
+DT_PADDLE_WEBHOOK_SECRET=pdl_ntfset_… \
 exec /srv/dondeturno/dondeturno "$@"
 ```
 
@@ -480,8 +493,9 @@ ssh <host> journalctl -u dondeturno -n 50 --no-pager
 - Session and link tokens are stored only as hashes.
 - The app runs as a non-root user with systemd sandboxing; its MariaDB user has rights only on `dondeturno.*` and connects over the local socket.
 - Origin reachable only through Cloudflare (Authenticated Origin Pulls); real client IP from `CF-Connecting-IP`.
-- Security headers: strict CSP (self + `media.dondeturno.app`), HSTS, `X-Content-Type-Options`, `Referrer-Policy: same-origin`.
-- Audit log for hold/unhold, student create/edit, session cancel, gym suspend.
+- Security headers: strict CSP (self + `media.dondeturno.app`, plus Paddle's checkout: `cdn.paddle.com` scripts and `*.paddle.com` frames and requests), HSTS, `X-Content-Type-Options`, `Referrer-Policy: same-origin`.
+- Audit log for hold/unhold, student create/edit, session cancel, gym suspend, logo subscription changes.
+- Card data never reaches DondeTurno: Paddle's checkout runs in Paddle's frame. The server stores only Paddle ids and the subscription state.
 
 ---
 
@@ -506,3 +520,55 @@ Decided 2026-12-08.
 | Domain | `dondeturno.app` |
 | Reminders (e.g. SMS the day before) | Not in v1 |
 | Markets | Uruguay first, Argentina later; phones from Uruguay, Argentina and Brazil at launch |
+
+---
+
+## 17. Payments — the school logo (Paddle)
+
+The only paid feature: a school can show its logo instead of the initials tile. USD 79 per year, the same price in
+Uruguay and Argentina, renewed every year. Paddle Billing is the merchant of record (it sells, charges, invoices and
+handles taxes and refunds); DondeTurno never sees card data. Refund policy: full refund within 14 days of each
+payment, issued in Paddle.
+
+**Rule.** The logo shows while the gym has a subscription that is `active`, `trialing` or `past_due` (Paddle is
+retrying the charge), or `canceled` with `current_period_end` still in the future. Otherwise the initials show. The
+image (`gyms.logo_key`) is kept, so it shows again after a renewal. `logo_url` in the API follows this rule;
+`PlatformGym.logo` shows the state to the platform owner.
+
+**Checkout.** The admin "Escuela" page loads Paddle.js v2 from `https://cdn.paddle.com/paddle/v2/paddle.js` only when
+needed and opens the overlay checkout for `DT_PADDLE_PRICE_ID`, quantity 1. `customData` carries `gym_id`, `user_id`
+and `dt_sig`, an HMAC of both made with a key derived from `DT_PADDLE_WEBHOOK_SECRET`, so a browser cannot attach a
+payment to another gym. The page never trusts the checkout's own events or success screen: after `checkout.completed`
+it only polls `GET /admin/{slug}/school` until the webhook has turned the logo on.
+
+**Payment link.** Paddle's default payment link is `https://dondeturno.app/pago`. Paddle sends links like
+`/pago?_ptxn=txn_…` (for example to update a card); that page initializes Paddle.js, which opens the transaction's
+checkout by itself. No sign-in is needed there.
+
+**Webhook.** `POST /webhooks/paddle`:
+1. Verifies `Paddle-Signature` (`ts=…;h1=…`): HMAC-SHA256 of `ts:` + raw body with `DT_PADDLE_WEBHOOK_SECRET`,
+   constant-time compare, any `h1` may match (secret rotation), timestamp at most 5 minutes off. Bad → 401.
+2. Applies each `event_id` once (`paddle_events`), in the same transaction as the change.
+3. `subscription.created/activated/updated/past_due/paused/resumed/canceled` carry the subscription; for
+   `transaction.completed` and `adjustment.*` (refunds, chargebacks) the server fetches the subscription from the API.
+   The new state is always Paddle's subscription status; a refund changes the logo only if Paddle cancels the
+   subscription.
+4. The gym comes from the stored row (by `paddle_subscription_id`) or, the first time, from the signed `customData`.
+   Older payloads never overwrite newer ones (`paddle_updated_at`). Events for unknown gyms are logged and acknowledged.
+5. Answers 200 once stored; 5xx makes Paddle retry.
+
+**Manage and cancel.** "Administrar pago" asks the server for a customer portal link
+(`POST /customers/{id}/portal-sessions`), where the customer changes the card and downloads invoices. "Cancelar
+renovación" calls `POST /subscriptions/{id}/cancel` with `effective_from: next_billing_period`: the logo stays until
+the paid year ends ("visible hasta …").
+
+**Paddle settings.** One notification destination (`https://dondeturno.app/webhooks/paddle`) with the events above; an
+API key with `subscription.read`, `subscription.write` and `customer_portal_session.write`; a client-side token; the
+product "DondeTurno — Logo de la escuela" with one yearly USD 79 price; the default payment link above. The sandbox
+uses the same setup with `DT_PADDLE_ENV=sandbox` (sandbox catalog: product `pro_01m9h75f9gpjp44ndbvxrkq76h`, price
+`pri_01m9h78mjt5r6kfers8ptxme2t`). Cloudflare must not challenge `POST /webhooks/paddle`.
+
+**Config.** `DT_PADDLE_ENV` (sandbox|production, default sandbox), `DT_PADDLE_CLIENT_TOKEN` (`test_…` in the sandbox),
+`DT_PADDLE_PRICE_ID`, `DT_PADDLE_API_KEY`, `DT_PADDLE_WEBHOOK_SECRET`; `DT_PADDLE_API_BASE` overrides the API URL in
+tests. Without a client token and price the page shows that payment is not available; without a webhook secret the
+webhook answers 503.

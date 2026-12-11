@@ -37,7 +37,19 @@ type Config struct {
 	LogLevel            string // debug|info|warn|error, default info
 	DisableJobs         bool   // DT_DISABLE_JOBS=1: do not start background jobs (tests, one-off runs)
 	TrustCFConnectingIP bool   // derived: real client IP from CF-Connecting-IP (production only)
+
+	// Paddle Billing (paid school logo, docs/ARCHITECTURE.md §17). Checkout is offered only when the client
+	// token and the price are set; the webhook needs the secret; manage and cancel need the API key.
+	PaddleEnv           string // "sandbox" (default) or "production"
+	PaddleClientToken   string // client-side token for Paddle.js (test_… in sandbox, live_… in production)
+	PaddlePriceID       string // yearly logo price, pri_…
+	PaddleAPIKey        string // server-side API key (subscription.write, customer_portal_session.write)
+	PaddleWebhookSecret string // secret key of the notification destination, pdl_ntfset_…
+	PaddleAPIBase       string // override for tests; default from PaddleEnv
 }
+
+// PaddleCheckout reports whether the logo checkout can be offered (client token and price configured).
+func (c Config) PaddleCheckout() bool { return c.PaddleClientToken != "" && c.PaddlePriceID != "" }
 
 // Production reports whether DT_ENV=production.
 func (c Config) Production() bool { return c.Env == "production" }
@@ -92,10 +104,17 @@ func Load(get func(string) string) (Config, error) {
 		R2BackupBucket:    get("DT_R2_BACKUP_BUCKET"),
 		LogLevel:          def("DT_LOG_LEVEL", "info"),
 		DisableJobs:       get("DT_DISABLE_JOBS") == "1" || get("DT_DISABLE_JOBS") == "true",
+
+		PaddleEnv:           def("DT_PADDLE_ENV", "sandbox"),
+		PaddleClientToken:   strings.TrimSpace(get("DT_PADDLE_CLIENT_TOKEN")),
+		PaddlePriceID:       strings.TrimSpace(get("DT_PADDLE_PRICE_ID")),
+		PaddleAPIKey:        strings.TrimSpace(get("DT_PADDLE_API_KEY")),
+		PaddleWebhookSecret: strings.TrimSpace(get("DT_PADDLE_WEBHOOK_SECRET")),
 	}
 	if c.Env != "development" && c.Env != "production" {
 		return c, fmt.Errorf("DT_ENV must be development or production, got %q", c.Env)
 	}
+	c.PaddleAPIBase = strings.TrimRight(def("DT_PADDLE_API_BASE", PaddleAPIBaseFor(c.PaddleEnv)), "/")
 	c.TrustCFConnectingIP = c.Production()
 	if c.Production() {
 		c.PublicURL = strings.TrimRight(def("DT_PUBLIC_URL", "https://dondeturno.app"), "/")
@@ -134,8 +153,27 @@ func Load(get func(string) string) (Config, error) {
 	default:
 		errs = append(errs, fmt.Errorf("DT_SMS_PROVIDER must be console or twilio, got %q", c.SMSProvider))
 	}
+	switch c.PaddleEnv {
+	case "sandbox", "production":
+	default:
+		errs = append(errs, fmt.Errorf("DT_PADDLE_ENV must be sandbox or production, got %q", c.PaddleEnv))
+	}
+	if (c.PaddleClientToken == "") != (c.PaddlePriceID == "") {
+		errs = append(errs, errors.New("DT_PADDLE_CLIENT_TOKEN and DT_PADDLE_PRICE_ID must be set together"))
+	}
+	if t := c.PaddleClientToken; t != "" && (c.PaddleEnv == "sandbox") != strings.HasPrefix(t, "test_") {
+		errs = append(errs, fmt.Errorf("DT_PADDLE_CLIENT_TOKEN does not match DT_PADDLE_ENV=%s (sandbox tokens start with test_)", c.PaddleEnv))
+	}
 	if c.Production() && (!c.TLSEnabled() || c.TLSClientCA == "") {
 		errs = append(errs, errors.New("production needs DT_TLS_CERT, DT_TLS_KEY and DT_TLS_CLIENT_CA"))
 	}
 	return c, errors.Join(errs...)
+}
+
+// PaddleAPIBaseFor returns Paddle's API base URL for an environment.
+func PaddleAPIBaseFor(env string) string {
+	if env == "production" {
+		return "https://api.paddle.com"
+	}
+	return "https://sandbox-api.paddle.com"
 }

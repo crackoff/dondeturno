@@ -120,15 +120,23 @@ func ClientIP(r *http.Request, trustCF bool) string {
 	return host
 }
 
+// Paddle.js (logo checkout, §17) loads from Paddle's CDN and opens the checkout in a frame from buy.paddle.com
+// (sandbox-buy.paddle.com in the sandbox).
+const (
+	paddleScripts = "https://cdn.paddle.com"
+	paddleHosts   = "https://*.paddle.com"
+)
+
 // SecurityHeaders sets CSP and the other security headers on every response (§14).
 func SecurityHeaders(cfg config.Config) Middleware {
 	csp := strings.Join([]string{
 		"default-src 'self'",
-		"script-src 'self'",
-		"style-src 'self' 'unsafe-inline'",
-		"img-src 'self' data: blob: " + originOf(cfg.MediaURL),
-		"font-src 'self'",
-		"connect-src 'self'",
+		"script-src 'self' " + paddleScripts,
+		"style-src 'self' 'unsafe-inline' " + paddleScripts,
+		"img-src 'self' data: blob: " + originOf(cfg.MediaURL) + " " + paddleHosts,
+		"font-src 'self' " + paddleScripts,
+		"connect-src 'self' " + paddleHosts,
+		"frame-src " + paddleHosts,
 		"manifest-src 'self'",
 		"worker-src 'self'",
 		"object-src 'none'",
@@ -145,7 +153,8 @@ func SecurityHeaders(cfg config.Config) Middleware {
 			h.Set("Referrer-Policy", "same-origin")
 			h.Set("X-Frame-Options", "DENY")
 			h.Set("Cross-Origin-Opener-Policy", "same-origin")
-			h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+			// payment: Apple Pay / Google Pay inside Paddle's checkout frame.
+			h.Set("Permissions-Policy", `camera=(), microphone=(), geolocation=(), payment=("https://buy.paddle.com" "https://sandbox-buy.paddle.com")`)
 			if hsts {
 				h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 			}
@@ -155,9 +164,9 @@ func SecurityHeaders(cfg config.Config) Middleware {
 }
 
 // CSRF protects mutations (§5.2): the Origin (or Sec-Fetch-Site) must be our own site, and a request body
-// must be application/json — except multipartPaths, which take multipart/form-data. Cross-site HTML forms
+// must be application/json — except multipart paths, which take multipart/form-data. Cross-site HTML forms
 // always send a non-JSON Content-Type, and fetch from other origins sends a foreign Origin.
-func CSRF(cfg config.Config, multipartPaths map[string]bool, log *slog.Logger) Middleware {
+func CSRF(cfg config.Config, multipart func(path string) bool, log *slog.Logger) Middleware {
 	allowed := cfg.PublicOrigin()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +189,7 @@ func CSRF(cfg config.Config, multipartPaths map[string]bool, log *slog.Logger) M
 			if ct != "" || hasBody {
 				mt, _, _ := mime.ParseMediaType(ct)
 				want := "application/json"
-				if multipartPaths[r.URL.Path] {
+				if multipart(r.URL.Path) {
 					want = "multipart/form-data"
 				}
 				if mt != want {
@@ -208,13 +217,13 @@ func originAllowed(origin, allowed string, production bool) bool {
 	return h == "localhost" || h == "127.0.0.1" || h == "::1"
 }
 
-// LimitBody caps request bodies (JSON 64 KB; multipartPaths 2 MB, the handler enforces the 1 MB photo limit).
-func LimitBody(multipartPaths map[string]bool) Middleware {
+// LimitBody caps request bodies (JSON 64 KB; multipart paths 2 MB, the handler enforces the 1 MB image limit).
+func LimitBody(multipart func(path string) bool) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Body != nil {
 				limit := int64(64 << 10)
-				if multipartPaths[r.URL.Path] {
+				if multipart(r.URL.Path) {
 					limit = 2 << 20
 				}
 				r.Body = http.MaxBytesReader(w, r.Body, limit)

@@ -22,36 +22,36 @@ var (
 	errPhotoTooLarge = apperr.New(http.StatusRequestEntityTooLarge, "photo_too_large", "photo larger than 1 MB")
 )
 
-// readPhotoField returns the bytes of the "photo" part (≤ 1 MB).
-func readPhotoField(r *multipart.Reader) ([]byte, error) {
+// readImageField returns the bytes of the multipart part named field (≤ 1 MB): errTooLarge when bigger,
+// errInvalid when missing or unreadable. Profile photos and school logos share it.
+func readImageField(r *multipart.Reader, field string, errInvalid, errTooLarge error) ([]byte, error) {
+	readErr := func(err error) error {
+		var mbe *http.MaxBytesError
+		if errors.Is(err, media.ErrTooLarge) || errors.As(err, &mbe) {
+			return errTooLarge
+		}
+		return errInvalid
+	}
 	for {
 		part, err := r.NextPart()
 		if errors.Is(err, io.EOF) {
-			return nil, errPhotoInvalid
+			return nil, errInvalid
 		}
 		if err != nil {
-			return nil, photoReadErr(err)
+			return nil, readErr(err)
 		}
-		if part.FormName() != "photo" {
+		if part.FormName() != field {
 			if _, err := io.Copy(io.Discard, part); err != nil {
-				return nil, photoReadErr(err)
+				return nil, readErr(err)
 			}
 			continue
 		}
 		data, err := media.ReadPhoto(part)
 		if err != nil {
-			return nil, photoReadErr(err)
+			return nil, readErr(err)
 		}
 		return data, nil
 	}
-}
-
-func photoReadErr(err error) error {
-	var mbe *http.MaxBytesError
-	if errors.Is(err, media.ErrTooLarge) || errors.As(err, &mbe) {
-		return errPhotoTooLarge
-	}
-	return errPhotoInvalid
 }
 
 // PutMyPhoto: (PUT /me/photo)
@@ -63,7 +63,7 @@ func (s *Server) PutMyPhoto(ctx context.Context, req PutMyPhotoRequestObject) (P
 	if req.Body == nil {
 		return nil, errPhotoInvalid
 	}
-	raw, err := readPhotoField(req.Body)
+	raw, err := readImageField(req.Body, "photo", errPhotoInvalid, errPhotoTooLarge)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,8 @@ func (s *Server) DeleteMyPhoto(ctx context.Context, _ DeleteMyPhotoRequestObject
 	return DeleteMyPhoto200JSONResponse(me), nil
 }
 
-// deletePhoto removes an old file; failures only leave an orphan file, so they are logged, not returned.
+// deletePhoto removes an old file (photo or logo); failures only leave an orphan file, so they are logged, not
+// returned.
 func (s *Server) deletePhoto(key string) {
 	if s.Media == nil {
 		return

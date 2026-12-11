@@ -19,6 +19,7 @@ import {
   AppShell,
   Avatar,
   Button,
+  Chip,
   Dialog,
   EmptyState,
   FieldHint,
@@ -126,7 +127,33 @@ const COLOR_NAMES: Record<PaletteKey, string> = {
   gray: t('color.gray'),
 }
 
-const COLUMNS = 'minmax(230px, 2.2fr) 1.8fr 0.9fr 0.8fr 1fr 56px'
+const COLUMNS = 'minmax(230px, 2.1fr) 1.8fr 0.9fr 1.2fr 1fr 56px'
+
+type LogoFilter = 'all' | 'paid' | 'lapsed'
+
+function matchesLogo(g: PlatformGym, f: LogoFilter): boolean {
+  if (f === 'paid') return g.logo.state === 'active'
+  if (f === 'lapsed') return g.logo.state === 'lapsed'
+  return true
+}
+
+/** Logo column: "Paid · until Dec 10, 2027", "Lapsed · since Dec 3, 2026" or "—". */
+function LogoCell({ g }: { g: PlatformGym }): ReactElement {
+  const { state, paid_until, lapsed_at } = g.logo
+  if (state === 'none') return <span className="text-tx3">{t('dash')}</span>
+  const paid = state === 'active'
+  const when = paid ? paid_until : lapsed_at
+  return (
+    <span className="min-w-0">
+      <StatusPill tone={paid ? 'ok' : 'warn'}>{paid ? t('gyms.logo.paid') : t('gyms.logo.lapsed')}</StatusPill>
+      {when && (
+        <span className="mt-0.5 block text-xs whitespace-nowrap text-tx3">
+          {paid ? t('gyms.logo.until', { date: formatDate(when, g.timezone, 'en') }) : t('gyms.logo.since', { date: formatDate(when, g.timezone, 'en') })}
+        </span>
+      )}
+    </span>
+  )
+}
 
 function usePlatformErrorText(): (err: unknown) => string {
   return useApiErrorText(platformEn, 'en')
@@ -142,7 +169,8 @@ export function adminsText(g: PlatformGym): string {
     .join(', ')
 }
 
-function GymBadge({ g }: { g: Pick<PlatformGym, 'name' | 'color'> }): ReactElement {
+function GymBadge({ g }: { g: Pick<PlatformGym, 'name' | 'color' | 'logo_url'> }): ReactElement {
+  if (g.logo_url) return <img src={g.logo_url} alt="" className="size-[38px] shrink-0 rounded-[11px] object-cover" />
   return (
     <span
       aria-hidden="true"
@@ -174,8 +202,15 @@ function LoadState({ error, onRetry }: { error?: unknown; onRetry: () => void })
 export function GymsPage(): ReactElement {
   const gyms = usePlatformGyms()
   const [editingId, setEditingId] = useState<number | null>(null)
-  const list = [...(gyms.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
-  const editing = list.find((g) => g.id === editingId)
+  const [logoFilter, setLogoFilter] = useState<LogoFilter>('all')
+  const all = [...(gyms.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  const list = all.filter((g) => matchesLogo(g, logoFilter))
+  const editing = all.find((g) => g.id === editingId)
+  const filters: [LogoFilter, string][] = [
+    ['all', t('gyms.filter.all')],
+    ['paid', t('gyms.filter.paid')],
+    ['lapsed', t('gyms.filter.lapsed')],
+  ]
 
   const newGym = (): void => {
     setEditingId(null)
@@ -195,20 +230,31 @@ export function GymsPage(): ReactElement {
       />
       <div className="flex flex-wrap items-start gap-5">
         <section aria-label={t('gyms.list')} className="min-w-0 flex-[999_1_600px] overflow-hidden rounded-2xl border border-bd bg-sf">
+          {all.length > 0 && (
+            <div role="group" aria-label={t('gyms.filter.aria')} className="flex flex-wrap items-center gap-1.5 border-b border-bd px-4 py-3.5">
+              {filters.map(([f, label]) => (
+                <Chip key={f} pressed={logoFilter === f} onClick={() => setLogoFilter(f)}>
+                  {label} · {all.filter((g) => matchesLogo(g, f)).length}
+                </Chip>
+              ))}
+            </div>
+          )}
           {gyms.isPending || gyms.isError ? (
             <LoadState error={gyms.error} onRetry={() => void gyms.refetch()} />
-          ) : list.length === 0 ? (
+          ) : all.length === 0 ? (
             <EmptyState icon={<IconBuilding size={28} />} title={t('gyms.empty.title')}>
               {t('gyms.empty.text')}
             </EmptyState>
+          ) : list.length === 0 ? (
+            <EmptyState>{t('gyms.filter.empty')}</EmptyState>
           ) : (
             <div className="overflow-x-auto">
-              <div className="min-w-[720px]">
+              <div className="min-w-[760px]">
                 <div className="grid h-11 items-center gap-3 pr-2 pl-4 text-xs font-semibold text-tx3" style={{ gridTemplateColumns: COLUMNS }}>
                   <span>{t('gyms.col.gym')}</span>
                   <span>{t('gyms.col.admins')}</span>
                   <span>{t('gyms.col.students')}</span>
-                  <span>{t('gyms.col.schedules')}</span>
+                  <span>{t('gyms.col.logo')}</span>
                   <span>{t('gyms.col.status')}</span>
                   <span />
                 </div>
@@ -231,8 +277,11 @@ export function GymsPage(): ReactElement {
                         </span>
                       </span>
                       <span className="text-[13px] leading-[1.4] text-tx2">{adminsText(g)}</span>
-                      <span className="text-tx2 tabular-nums">{g.student_count}</span>
-                      <span className="text-tx2 tabular-nums">{g.schedule_count}</span>
+                      <span className="min-w-0">
+                        <span className="block text-tx2 tabular-nums">{g.student_count}</span>
+                        <span className="block text-xs whitespace-nowrap text-tx3">{t('gyms.schedules', { n: g.schedule_count })}</span>
+                      </span>
+                      <LogoCell g={g} />
                       <span>
                         <StatusPill tone={st.tone}>{st.label()}</StatusPill>
                       </span>

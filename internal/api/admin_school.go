@@ -1,0 +1,185 @@
+package api
+
+// School screen (admin only, enforced by the middleware): school data and the paid logo. Subscription rules live
+// in internal/billing; the data edit reuses internal/platform's gym rules.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+
+	"dondeturno/internal/apperr"
+	"dondeturno/internal/auth"
+	"dondeturno/internal/billing"
+	"dondeturno/internal/media"
+	"dondeturno/internal/platform"
+	"dondeturno/internal/store"
+)
+
+var (
+	errLogoNotPaid  = apperr.Conflict("logo_not_paid", "the school logo is not paid")
+	errLogoInvalid  = apperr.BadRequest("logo_invalid", "send one JPEG or PNG image in the multipart field \"logo\"")
+	errLogoTooLarge = apperr.New(http.StatusRequestEntityTooLarge, "logo_too_large", "logo larger than 1 MB")
+)
+
+// GetBillingConfig: (GET /billing/config) — public.
+func (s *Server) GetBillingConfig(_ context.Context, _ GetBillingConfigRequestObject) (GetBillingConfigResponseObject, error) {
+	out := GetBillingConfig200JSONResponse{Environment: BillingConfigEnvironment(s.Config.PaddleEnv)}
+	if s.Config.PaddleCheckout() {
+		out.Enabled = true
+		out.ClientToken = &s.Config.PaddleClientToken
+		out.PriceId = &s.Config.PaddlePriceID
+	}
+	return out, nil
+}
+
+// PaddleWebhook handles POST /webhooks/paddle (mounted outside the API: no session, no CSRF check; the
+// Paddle-Signature header authenticates it).
+func (s *Server) PaddleWebhook(w http.ResponseWriter, r *http.Request) { s.billing().ServeHTTP(w, r) }
+
+// school builds the School response for the current gym (reloaded, so it reflects changes in this request).
+func (s *Server) school(ctx context.Context, gymID uint64) (School, error) {
+	g, err := s.Q().GetGymByID(ctx, gymID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return School{}, apperr.ErrGymNotFound
+	}
+	if err != nil {
+		return School{}, err
+	}
+	st, err := s.billing().State(ctx, g.ID)
+	if err != nil {
+		return School{}, err
+	}
+	logo := SchoolLogo{
+		State:             LogoStateNone,
+		ImageUrl:          s.MediaURL(g.LogoKey),
+		CancelAtPeriodEnd: st.Paid && st.CancelAtPeriodEnd,
+		PastDue:           st.Paid && st.Status == billing.StatusPastDue,
+	}
+	switch {
+	case st.Paid:
+		logo.State, logo.PaidUntil = LogoStateActive, TimePtr(st.PaidUntil)
+	case st.Lapsed():
+		logo.State, logo.LapsedAt = LogoStateLapsed, TimePtr(st.LapsedAt)
+	}
+	out := School{Gym: s.GymDTO(g, st.Paid), Logo: logo}
+	if s.Config.PaddleCheckout() {
+		// The user has no email address yet (phone sign-in); Paddle asks for it in the checkout.
+		out.Checkout = &SchoolCheckout{CustomData: s.billing().CheckoutData(g.ID, auth.MustUser(ctx).ID)}
+	}
+	return out, nil
+}
+
+// GetSchool: (GET /admin/{slug}/school)
+func (s *Server) GetSchool(ctx context.Context, _ GetSchoolRequestObject) (GetSchoolResponseObject, error) {
+	out, err := s.school(ctx, auth.MustGym(ctx).GymID())
+	if err != nil {
+		return nil, err
+	}
+	return GetSchool200JSONResponse(out), nil
+}
+
+// UpdateSchool: (PATCH /admin/{slug}/school)
+func (s *Server) UpdateSchool(ctx context.Context, req UpdateSchoolRequestObject) (UpdateSchoolResponseObject, error) {
+	a := auth.MustGym(ctx)
+	b := req.Body
+	ch := platform.GymChange{Slug: b.Slug, Name: b.Name, Timezone: b.Timezone, Color: b.Color}
+	if b.Country != nil {
+		c := string(*b.Country)
+		ch.Country = &c
+	}
+	if _, err := s.platform().Update(ctx, auth.MustUser(ctx).ID, a.GymID(), ch); err != nil {
+		return nil, err
+	}
+	out, err := s.school(ctx, a.GymID())
+	if err != nil {
+		return nil, err
+	}
+	return UpdateSchool200JSONResponse(out), nil
+}
+
+// PutSchoolLogo: (PUT /admin/{slug}/logo) — same checks and normalizing as PUT /me/photo.
+func (s *Server) PutSchoolLogo(ctx context.Context, req PutSchoolLogoRequestObject) (PutSchoolLogoResponseObject, error) {
+	a := auth.MustGym(ctx)
+	if s.Media == nil {
+		return nil, errors.New("media store not configured")
+	}
+	st, err := s.billing().State(ctx, a.GymID())
+	if err != nil {
+		return nil, err
+	}
+	if !st.Paid {
+		return nil, errLogoNotPaid
+	}
+	if req.Body == nil {
+		return nil, errLogoInvalid
+	}
+	raw, err := readImageField(req.Body, "logo", errLogoInvalid, errLogoTooLarge)
+	if err != nil {
+		return nil, err
+	}
+	jpg, err := media.ProcessPhoto(raw)
+	if errors.Is(err, media.ErrInvalid) {
+		return nil, errLogoInvalid
+	}
+	if err != nil {
+		return nil, err
+	}
+	key := media.NewKey("l", ".jpg")
+	if err := s.Media.Put(ctx, key, jpg, "image/jpeg"); err != nil {
+		return nil, err
+	}
+	if err := s.Q().SetGymLogoKey(ctx, store.SetGymLogoKeyParams{LogoKey: sql.NullString{String: key, Valid: true}, ID: a.GymID()}); err != nil {
+		s.deletePhoto(key)
+		return nil, err
+	}
+	if old := a.Gym.LogoKey; old.Valid && old.String != "" && old.String != key {
+		s.deletePhoto(old.String)
+	}
+	out, err := s.school(ctx, a.GymID())
+	if err != nil {
+		return nil, err
+	}
+	return PutSchoolLogo200JSONResponse(out), nil
+}
+
+// DeleteSchoolLogo: (DELETE /admin/{slug}/logo) — allowed paid or not ("Quitar", "borrala").
+func (s *Server) DeleteSchoolLogo(ctx context.Context, _ DeleteSchoolLogoRequestObject) (DeleteSchoolLogoResponseObject, error) {
+	a := auth.MustGym(ctx)
+	if old := a.Gym.LogoKey; old.Valid {
+		if err := s.Q().SetGymLogoKey(ctx, store.SetGymLogoKeyParams{ID: a.GymID()}); err != nil {
+			return nil, err
+		}
+		if old.String != "" {
+			s.deletePhoto(old.String)
+		}
+	}
+	out, err := s.school(ctx, a.GymID())
+	if err != nil {
+		return nil, err
+	}
+	return DeleteSchoolLogo200JSONResponse(out), nil
+}
+
+// CreateLogoPortalSession: (POST /admin/{slug}/logo/portal)
+func (s *Server) CreateLogoPortalSession(ctx context.Context, _ CreateLogoPortalSessionRequestObject) (CreateLogoPortalSessionResponseObject, error) {
+	u, err := s.billing().PortalURL(ctx, auth.MustGym(ctx).GymID())
+	if err != nil {
+		return nil, err
+	}
+	return CreateLogoPortalSession200JSONResponse{Url: u}, nil
+}
+
+// CancelLogoRenewal: (POST /admin/{slug}/logo/cancel)
+func (s *Server) CancelLogoRenewal(ctx context.Context, _ CancelLogoRenewalRequestObject) (CancelLogoRenewalResponseObject, error) {
+	a := auth.MustGym(ctx)
+	if _, err := s.billing().Cancel(ctx, a.GymID(), auth.MustUser(ctx).ID); err != nil {
+		return nil, err
+	}
+	out, err := s.school(ctx, a.GymID())
+	if err != nil {
+		return nil, err
+	}
+	return CancelLogoRenewal200JSONResponse(out), nil
+}

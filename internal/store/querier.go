@@ -59,6 +59,8 @@ type Querier interface {
 	GetGymByID(ctx context.Context, id uint64) (Gym, error)
 	GetGymBySlug(ctx context.Context, slug string) (Gym, error)
 	GetGymStatusShared(ctx context.Context, id uint64) (GymsStatus, error)
+	// Paid school logo: Paddle subscriptions and processed webhook events (internal/billing).
+	GetGymSubscriptionByPaddleID(ctx context.Context, paddleSubscriptionID string) (GymSubscription, error)
 	GetLoginTokenByHashForUpdate(ctx context.Context, codeHash []byte) (LoginToken, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (Membership, error)
 	GetMembershipByGymUserRole(ctx context.Context, arg GetMembershipByGymUserRoleParams) (Membership, error)
@@ -80,6 +82,8 @@ type Querier interface {
 	// Concrete sessions (classes).
 	// Idempotent template expansion: an existing (template_id, occurrence_date) is left alone.
 	InsertOccurrence(ctx context.Context, arg InsertOccurrenceParams) (int64, error)
+	// 0 rows: the event was already processed (Paddle retries and may deliver twice).
+	InsertPaddleEvent(ctx context.Context, arg InsertPaddleEventParams) (int64, error)
 	// Bumps attempts and hides the row until the lease ends (crash safety).
 	LeaseSMS(ctx context.Context, arg LeaseSMSParams) error
 	// Activity types (admin "Actividades").
@@ -87,12 +91,16 @@ type Querier interface {
 	ListActivities(ctx context.Context, arg ListActivitiesParams) ([]Activity, error)
 	ListActivityFutureSessionsForUpdate(ctx context.Context, arg ListActivityFutureSessionsForUpdateParams) ([]Session, error)
 	ListActivityTemplates(ctx context.Context, arg ListActivityTemplatesParams) ([]SessionTemplate, error)
+	ListAllGymSubscriptions(ctx context.Context) ([]GymSubscription, error)
 	ListBookedUsersForSessions(ctx context.Context, arg ListBookedUsersForSessionsParams) ([]uint64, error)
 	// Scheduled sessions of all the gym's schedules, starting in [from, to).
 	ListCalendarSessions(ctx context.Context, arg ListCalendarSessionsParams) ([]ListCalendarSessionsRow, error)
 	// Templates of active gyms with what expansion needs.
 	ListExpansionTemplates(ctx context.Context) ([]ListExpansionTemplatesRow, error)
 	ListGymActivities(ctx context.Context, gymID uint64) ([]Activity, error)
+	ListGymSubscriptions(ctx context.Context, gymID uint64) ([]GymSubscription, error)
+	// Subscriptions of every gym the user belongs to (for the logos in GET /me).
+	ListGymSubscriptionsForUser(ctx context.Context, userID uint64) ([]GymSubscription, error)
 	ListMembershipsForUser(ctx context.Context, userID uint64) ([]ListMembershipsForUserRow, error)
 	ListMyBookings(ctx context.Context, arg ListMyBookingsParams) ([]ListMyBookingsRow, error)
 	ListMyUpcomingBookings(ctx context.Context, arg ListMyUpcomingBookingsParams) ([]ListMyUpcomingBookingsRow, error)
@@ -128,6 +136,7 @@ type Querier interface {
 	// Operations: cleanup job (internal/jobs/cleanup.go).
 	// Expired links, and used or revoked ones older than done_before.
 	OpsDeleteStaleLoginTokens(ctx context.Context, arg OpsDeleteStaleLoginTokensParams) (int64, error)
+	PaddleEventSeen(ctx context.Context, eventID string) (int64, error)
 	// Hold with "cancel future bookings": booked sessions of this membership that have not started.
 	PeopleCancelFutureBookings(ctx context.Context, arg PeopleCancelFutureBookingsParams) (int64, error)
 	PeopleCountBookingRows(ctx context.Context, arg PeopleCountBookingRowsParams) (int64, error)
@@ -153,6 +162,7 @@ type Querier interface {
 	PlatformUpdateGym(ctx context.Context, arg PlatformUpdateGymParams) error
 	// "Reenviar link": older unused invite links of the user stop working.
 	RevokeUnusedInvites(ctx context.Context, arg RevokeUnusedInvitesParams) error
+	SetGymLogoKey(ctx context.Context, arg SetGymLogoKeyParams) error
 	SetGymStatus(ctx context.Context, arg SetGymStatusParams) error
 	SetMembershipFullName(ctx context.Context, arg SetMembershipFullNameParams) error
 	SetMembershipInvited(ctx context.Context, arg SetMembershipInvitedParams) error
@@ -174,6 +184,10 @@ type Querier interface {
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) error
 	UpdateSessionRow(ctx context.Context, arg UpdateSessionRowParams) error
 	UpdateTemplate(ctx context.Context, arg UpdateTemplateParams) error
+	// Saves a subscription as Paddle reported it. Webhooks can arrive out of order, so an older payload
+	// (paddle_updated_at) never overwrites a newer one. paddle_updated_at is assigned last: MariaDB evaluates the
+	// assignments left to right, so the conditions above still compare with the stored value.
+	UpsertGymSubscription(ctx context.Context, arg UpsertGymSubscriptionParams) error
 	// Returns the id of the new or existing user with this phone.
 	UpsertUserByPhone(ctx context.Context, phoneE164 string) (int64, error)
 }

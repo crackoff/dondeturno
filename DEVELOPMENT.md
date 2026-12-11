@@ -147,11 +147,12 @@ transaction after the core step (Order 10), must be idempotent, and can use `e.G
 ## HTTP rules (for the SPA too)
 
 - API base `/api/v1`; paths in `api/openapi.yaml` are relative to it (`servers: [{url: /api/v1}]`).
-- Mutations with a body must send `Content-Type: application/json` (`PUT /me/photo`: `multipart/form-data`), else 415;
+- Mutations with a body must send `Content-Type: application/json` (`PUT /me/photo`, `PUT /admin/{slug}/logo`: `multipart/form-data`), else 415;
   a foreign `Origin` → 403. Bodies are capped at 64 KB (photo 2 MB).
 - Errors: `{"error":{"code","message","details"?}}`; unknown `/api` paths → 404 `not_found` (401 first if signed out).
 - CSP: `default-src 'self'`, images also from `DT_MEDIA_URL`, inline styles allowed, no inline scripts, no external
-  fonts — the SPA must self-host fonts.
+  fonts — the SPA must self-host fonts. The only third party allowed is Paddle's checkout (`cdn.paddle.com`,
+  `*.paddle.com`).
 - SPA: `/assets/*` cached 1 year, `index.html` no-cache, unknown non-file paths → `index.html`.
 
 ## Config (env)
@@ -160,6 +161,9 @@ transaction after the core step (Order 10), must be idempotent, and can use `e.G
 `DT_TLS_CERT`/`DT_TLS_KEY` (HTTPS when set), `DT_TLS_CLIENT_CA` (requires and verifies client certs: Cloudflare
 Authenticated Origin Pulls), `DT_DB_DSN`, `DT_SMS_PROVIDER` (console|twilio), `DT_TWILIO_ACCOUNT_SID`,
 `DT_TWILIO_AUTH_TOKEN`, `DT_TWILIO_FROM` (number or `MG…` Messaging Service SID), `DT_R2_*`, `DT_MEDIA_URL`,
-`DT_ALERT_TELEGRAM_TOKEN`, `DT_ALERT_TELEGRAM_CHAT`, `DT_BACKUP_DIR`, `DT_LOG_LEVEL`, `DT_DISABLE_JOBS`.
+`DT_ALERT_TELEGRAM_TOKEN`, `DT_ALERT_TELEGRAM_CHAT`, `DT_BACKUP_DIR`, `DT_LOG_LEVEL`, `DT_DISABLE_JOBS`,
+`DT_PADDLE_ENV` (sandbox|production), `DT_PADDLE_CLIENT_TOKEN`, `DT_PADDLE_PRICE_ID`, `DT_PADDLE_API_KEY`,
+`DT_PADDLE_WEBHOOK_SECRET`, `DT_PADDLE_API_BASE` (see ARCHITECTURE.md §17). Sandbox price for `.env.dev`:
+`DT_PADDLE_PRICE_ID=pri_01m9h78mjt5r6kfers8ptxme2t`.
 Production requires TLS + client CA and Twilio, and takes the client IP from `CF-Connecting-IP`.
 Whatever the DSN says, connections use `time_zone='+00:00'`, `parseTime`, `loc=UTC`, `utf8mb4_unicode_520_ci`.

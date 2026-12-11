@@ -53,7 +53,7 @@ const studentsRoute = createRoute({
   component: lazyRouteComponent(() => import('./students/StudentsPage'), 'StudentsPage'),
 })
 
-/** "Equipo" is for gym admins only; teachers go back to Horarios. */
+/** "Equipo" and "Escuela" are for gym admins only; teachers go back to Horarios. */
 function requireGymAdmin(membership: Membership, slug: string): void {
   if (membership.role !== 'admin') throw redirect({ to: '/admin/$slug/horarios', params: { slug }, replace: true })
 }
@@ -65,4 +65,13 @@ const staffRoute = createRoute({
   component: lazyRouteComponent(() => import('./staff/StaffPage'), 'StaffPage'),
 })
 
-export const adminRoutes = [adminRoute.addChildren([indexRoute, scheduleRoute, activitiesRoute, studentsRoute, staffRoute])]
+const schoolRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'escuela',
+  beforeLoad: ({ context, params }) => requireGymAdmin(context.membership, params.slug),
+  component: lazyRouteComponent(() => import('./school/SchoolPage'), 'SchoolPage'),
+})
+
+export const adminRoutes = [
+  adminRoute.addChildren([indexRoute, scheduleRoute, activitiesRoute, studentsRoute, staffRoute, schoolRoute]),
+]

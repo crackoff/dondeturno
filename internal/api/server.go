@@ -14,6 +14,7 @@ import (
 	"dondeturno/internal/alert"
 	"dondeturno/internal/apperr"
 	"dondeturno/internal/auth"
+	"dondeturno/internal/billing"
 	"dondeturno/internal/config"
 	"dondeturno/internal/jobs"
 	"dondeturno/internal/media"
@@ -28,7 +29,9 @@ type Server struct {
 	Jobs   *jobs.Runner // may be nil (tests, jobs disabled)
 	Alert  alert.Notifier
 	Logger *slog.Logger
-	Media  media.Store // profile photos (R2, or the local store in development)
+	Media  media.Store // profile photos and school logos (R2, or the local store in development)
+	// Billing runs the paid logo (Paddle). Nil → built from Config on use (tests set their own).
+	Billing *billing.Service
 }
 
 var _ StrictServerInterface = (*Server)(nil)
@@ -48,12 +51,27 @@ func (s *Server) MediaURL(key sql.NullString) *string {
 	return &u
 }
 
+// billing returns the logo subscription service.
+func (s *Server) billing() *billing.Service {
+	if s.Billing != nil {
+		return s.Billing
+	}
+	b := billing.New(s.DB, s.Config, s.Logger)
+	b.Now = s.now
+	return b
+}
+
 // BuildMe assembles the Me response for a user.
 func (s *Server) BuildMe(ctx context.Context, u store.User) (Me, error) {
 	rows, err := s.Q().ListMembershipsForUser(ctx, u.ID)
 	if err != nil {
 		return Me{}, err
 	}
+	subs, err := s.Q().ListGymSubscriptionsForUser(ctx, u.ID)
+	if err != nil {
+		return Me{}, err
+	}
+	logos := billing.StatesByGym(subs, s.now())
 	me := Me{
 		User: MeUser{
 			Id:              int64(u.ID),
@@ -70,14 +88,18 @@ func (s *Server) BuildMe(ctx context.Context, u store.User) (Me, error) {
 			Role:     Role(r.Membership.Role),
 			Status:   MembershipStatus(r.Membership.Status),
 			FullName: r.Membership.FullName,
-			Gym:      s.GymDTO(r.Gym),
+			Gym:      s.GymDTO(r.Gym, logos[r.Gym.ID].Paid),
 		})
 	}
 	return me, nil
 }
 
-// GymDTO converts a gym row.
-func (s *Server) GymDTO(g store.Gym) Gym {
+// GymDTO converts a gym row. logoPaid: the logo subscription is paid, so logo_url is set (when uploaded).
+func (s *Server) GymDTO(g store.Gym, logoPaid bool) Gym {
+	var logo *string
+	if logoPaid {
+		logo = s.MediaURL(g.LogoKey)
+	}
 	return Gym{
 		Id:       int64(g.ID),
 		Slug:     g.Slug,
@@ -86,7 +108,7 @@ func (s *Server) GymDTO(g store.Gym) Gym {
 		Country:  Country(g.Country),
 		Timezone: g.Timezone,
 		Status:   GymStatus(g.Status),
-		LogoUrl:  s.MediaURL(g.LogoKey),
+		LogoUrl:  logo,
 	}
 }
 

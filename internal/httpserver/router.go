@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -21,13 +22,14 @@ const APIBase = "/api/v1"
 
 // Handler builds the public handler.
 //
-//	/api/v1/*  RequestInfo → CSRF → LimitBody → Session → Authorize → Validator → generated routes
-//	/*         embedded SPA
+//	/api/v1/*               RequestInfo → CSRF → LimitBody → Session → Authorize → Validator → generated routes
+//	POST /webhooks/paddle   Paddle notifications (signature-checked, no session or CSRF)
+//	/*                      embedded SPA
 //
 // Every response gets Recover, Logging and SecurityHeaders.
 func Handler(cfg config.Config, log *slog.Logger, authSvc *auth.Service, srv *api.Server) (http.Handler, error) {
 	writeErr := func(w http.ResponseWriter, r *http.Request, err error) { apperr.Write(w, r, err, log) }
-	multipart := map[string]bool{APIBase + "/me/photo": true}
+	multipart := MultipartPath
 
 	spec, err := api.GetSwagger()
 	if err != nil {
@@ -69,6 +71,7 @@ func Handler(cfg config.Config, log *slog.Logger, authSvc *auth.Service, srv *ap
 	}
 	root := http.NewServeMux()
 	root.Handle("/api/", apiHandler)
+	root.HandleFunc("POST /webhooks/paddle", srv.PaddleWebhook)
 	root.Handle("/media/", localMedia(srv))
 	root.Handle("/", spa)
 
@@ -79,6 +82,20 @@ func Handler(cfg config.Config, log *slog.Logger, authSvc *auth.Service, srv *ap
 		Logging(log),
 		SecurityHeaders(cfg),
 	), nil
+}
+
+// MultipartPath reports the API paths that take multipart/form-data uploads: PUT /me/photo and
+// PUT /admin/{slug}/logo.
+func MultipartPath(path string) bool {
+	if path == APIBase+"/me/photo" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(path, APIBase+"/admin/")
+	if !ok {
+		return false
+	}
+	slug, tail, ok := strings.Cut(rest, "/")
+	return ok && slug != "" && tail == "logo"
 }
 
 // noStore keeps API responses out of caches.
