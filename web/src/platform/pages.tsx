@@ -138,8 +138,26 @@ const COLOR_NAMES: Record<PaletteKey, string> = {
   gray: t('color.gray'),
 }
 
-// The board's Logo column comes with the paid logo; until then: gym, admins, students, status.
-const COLUMNS = 'minmax(210px, 2.1fr) minmax(0, 1.8fr) minmax(0, 0.9fr) minmax(0, 1fr) 56px'
+// The board's columns: gym, admins, students, logo, status.
+const COLUMNS = 'minmax(210px, 2.1fr) minmax(0, 1.8fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1fr) 56px'
+
+/** Logo column: "Paid · until Dec 10, 2027", "Lapsed · since Dec 3, 2026" or "—". */
+function LogoCell({ g }: { g: PlatformGym }): ReactElement {
+  const { state, paid_until, lapsed_at } = g.logo
+  if (state === 'none') return <span className="text-tx3">{t('dash')}</span>
+  const paid = state === 'active'
+  const when = paid ? paid_until : lapsed_at
+  return (
+    <span className="min-w-0">
+      <StatusPill tone={paid ? 'ok' : 'warn'}>{paid ? t('gyms.logo.paid') : t('gyms.logo.lapsed')}</StatusPill>
+      {when && (
+        <span className="mt-0.5 block text-xs whitespace-nowrap text-tx3">
+          {paid ? t('gyms.logo.until', { date: formatDate(when, g.timezone, 'en') }) : t('gyms.logo.since', { date: formatDate(when, g.timezone, 'en') })}
+        </span>
+      )}
+    </span>
+  )
+}
 
 function usePlatformErrorText(): (err: unknown) => string {
   return useApiErrorText(platformEn, 'en')
@@ -155,7 +173,8 @@ export function adminsText(g: PlatformGym): string {
     .join(', ')
 }
 
-function GymBadge({ g }: { g: Pick<PlatformGym, 'name' | 'color'> }): ReactElement {
+function GymBadge({ g }: { g: Pick<PlatformGym, 'name' | 'color' | 'logo_url'> }): ReactElement {
+  if (g.logo_url) return <img src={g.logo_url} alt="" className="size-[38px] shrink-0 rounded-[11px] object-cover" />
   return (
     <span
       aria-hidden="true"
@@ -194,6 +213,8 @@ export function GymsPage(): ReactElement {
   const filters: { key: GymFilter; label: string }[] = [
     { key: 'all', label: t('gyms.filter.all', { n: all.length }) },
     { key: 'self', label: t('gyms.filter.self', { n: all.filter((g) => matchesGymFilter(g, 'self')).length }) },
+    { key: 'paid', label: t('gyms.filter.paid', { n: all.filter((g) => matchesGymFilter(g, 'paid')).length }) },
+    { key: 'lapsed', label: t('gyms.filter.lapsed', { n: all.filter((g) => matchesGymFilter(g, 'lapsed')).length }) },
   ]
 
   const newGym = (): void => {
@@ -238,12 +259,16 @@ export function GymsPage(): ReactElement {
                   </button>
                 ))}
               </div>
+              {list.length === 0 ? (
+                <EmptyState>{t('gyms.filter.empty')}</EmptyState>
+              ) : (
               <div className="overflow-x-auto">
-                <div className="min-w-[680px]">
+                <div className="min-w-[760px]">
                   <div className="grid h-10 items-center gap-3 pr-2 pl-4 text-xs font-semibold text-tx3" style={{ gridTemplateColumns: COLUMNS }}>
                     <span>{t('gyms.col.gym')}</span>
                     <span>{t('gyms.col.admins')}</span>
                     <span>{t('gyms.col.students')}</span>
+                    <span>{t('gyms.col.logo')}</span>
                     <span>{t('gyms.col.status')}</span>
                     <span />
                   </div>
@@ -282,6 +307,7 @@ export function GymsPage(): ReactElement {
                           <span className="block text-tx2 tabular-nums">{g.student_count}</span>
                           <span className="block text-xs whitespace-nowrap text-tx3">{t('gyms.schedules', { n: g.schedule_count })}</span>
                         </span>
+                        <LogoCell g={g} />
                         <span>
                           <StatusPill tone={st.tone}>{st.label()}</StatusPill>
                         </span>
@@ -293,6 +319,7 @@ export function GymsPage(): ReactElement {
                   })}
                 </div>
               </div>
+              )}
             </>
           )}
         </section>

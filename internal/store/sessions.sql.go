@@ -86,6 +86,23 @@ func (q *Queries) CountBookedBySessions(ctx context.Context, arg CountBookedBySe
 	return items, nil
 }
 
+const countGymFutureSessions = `-- name: CountGymFutureSessions :one
+SELECT COUNT(*) FROM sessions WHERE gym_id = ? AND status = 'scheduled' AND starts_at > ?
+`
+
+type CountGymFutureSessionsParams struct {
+	GymID    uint64
+	StartsAt time.Time
+}
+
+// Classes still to come (a time zone change would move them off their local time).
+func (q *Queries) CountGymFutureSessions(ctx context.Context, arg CountGymFutureSessionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countGymFutureSessions, arg.GymID, arg.StartsAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSessionBookingRows = `-- name: CountSessionBookingRows :one
 SELECT COUNT(*) FROM bookings WHERE gym_id = ? AND session_id = ?
 `

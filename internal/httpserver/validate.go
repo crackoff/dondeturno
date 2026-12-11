@@ -37,7 +37,8 @@ func Validator(spec *openapi3.T, log *slog.Logger) (Middleware, error) {
 				apperr.Write(w, r, err, log)
 				return
 			}
-			if route.Operation != nil && strings.EqualFold(route.Operation.OperationID, "putMyPhoto") {
+			if route.Operation != nil && (strings.EqualFold(route.Operation.OperationID, "putMyPhoto") ||
+				strings.EqualFold(route.Operation.OperationID, "putSchoolLogo")) {
 				// Binary multipart, no parameters: the handler reads and checks it (size → photo_too_large).
 				// Validating would buffer the whole body (kin-openapi reads it for the security check).
 				next.ServeHTTP(w, r)

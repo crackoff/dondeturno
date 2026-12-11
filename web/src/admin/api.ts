@@ -11,6 +11,7 @@ import {
 import { api } from '@/api/client'
 import { meKey } from '@/api/me'
 import type { Schemas } from '@/api/types'
+import { resizePhoto } from '@/student/photo'
 
 export type Activity = Schemas['Activity']
 export type ActivityCreate = Schemas['ActivityCreate']
@@ -38,6 +39,9 @@ export type StaffRole = Schemas['StaffRole']
 export type MembershipStatus = Schemas['MembershipStatus']
 export type CapacityConflict = Schemas['CapacityConflict']
 export type OverlapConflict = Schemas['OverlapConflict']
+export type School = Schemas['School']
+export type SchoolLogo = Schemas['SchoolLogo']
+export type SchoolUpdate = Schemas['SchoolUpdate']
 
 const base = (slug: string): string => `/admin/${encodeURIComponent(slug)}`
 const q = (params: Record<string, string | number | boolean | undefined>): string => {
@@ -59,6 +63,7 @@ export const adminKeys = {
   students: (slug: string) => ['admin', slug, 'students'] as const,
   studentList: (slug: string, params: StudentQuery) => ['admin', slug, 'students', params] as const,
   staff: (slug: string) => ['admin', slug, 'staff'] as const,
+  school: (slug: string) => ['admin', slug, 'school'] as const,
 }
 
 // ───────────── activities ─────────────
@@ -304,5 +309,82 @@ export function useDeleteStaff(slug: string): UseMutationResult<void, Error, num
   return useMutation({
     mutationFn: (id) => api.del<void>(`${base(slug)}/staff/${id}`),
     onSuccess: () => invalidate(adminKeys.staff(slug)),
+  })
+}
+
+// ───────── school and logo ─────────
+
+/** `refetchInterval` polls while a payment waits for Paddle's webhook. */
+export function useSchool(slug: string, refetchInterval: number | false = false): UseQueryResult<School> {
+  return useQuery({
+    queryKey: adminKeys.school(slug),
+    queryFn: () => api.get<School>(`${base(slug)}/school`),
+    refetchInterval,
+  })
+}
+
+/** Stores the new school and refreshes `/me` (the layout shows the gym's name, color, slug and logo). */
+function useSchoolDone(): (school: School) => Promise<void> {
+  const qc = useQueryClient()
+  return async (school) => {
+    // A GET that started before the change must not write the older school back over this answer.
+    await qc.cancelQueries({ queryKey: adminKeys.school(school.gym.slug) })
+    qc.setQueryData(adminKeys.school(school.gym.slug), school)
+    await qc.invalidateQueries({ queryKey: meKey })
+  }
+}
+
+/** sessionStorage flag set before the reload that follows a link (slug) change. */
+export const SCHOOL_SAVED_KEY = 'dt.school.saved'
+
+export function useUpdateSchool(slug: string): UseMutationResult<School, Error, SchoolUpdate> {
+  const done = useSchoolDone()
+  return useMutation({
+    mutationFn: (body) => api.patch<School>(`${base(slug)}/school`, body),
+    onSuccess: async (school) => {
+      if (school.gym.slug !== slug) {
+        // The URL, the route guard and the cached `/me` all carry the old slug: load the new address fresh.
+        // The page there shows the "saved" confirmation once (SCHOOL_SAVED_KEY).
+        try {
+          sessionStorage.setItem(SCHOOL_SAVED_KEY, '1')
+        } catch {
+          // storage off: the reload alone shows the new address
+        }
+        window.location.assign(`/admin/${encodeURIComponent(school.gym.slug)}/escuela`)
+        return
+      }
+      await done(school)
+    },
+  })
+}
+
+/** `PUT /admin/{slug}/logo`: square JPEG made in the browser first, like the profile photo. */
+export function useUploadLogo(slug: string): UseMutationResult<School, Error, Blob> {
+  const done = useSchoolDone()
+  return useMutation({
+    mutationFn: async (file) => {
+      const jpeg = await resizePhoto(file)
+      const form = new FormData()
+      form.append('logo', jpeg, 'logo.jpg')
+      return api.put<School>(`${base(slug)}/logo`, form)
+    },
+    onSuccess: done,
+  })
+}
+
+export function useDeleteLogo(slug: string): UseMutationResult<School, Error, void> {
+  const done = useSchoolDone()
+  return useMutation({ mutationFn: () => api.del<School>(`${base(slug)}/logo`), onSuccess: done })
+}
+
+export function useCancelLogo(slug: string): UseMutationResult<School, Error, void> {
+  const done = useSchoolDone()
+  return useMutation({ mutationFn: () => api.post<School>(`${base(slug)}/logo/cancel`), onSuccess: done })
+}
+
+/** Paddle customer portal (payment method, invoices); the link works for a short time only. */
+export function useLogoPortal(slug: string): UseMutationResult<string, Error, void> {
+  return useMutation({
+    mutationFn: async () => (await api.post<Schemas['LogoPortal']>(`${base(slug)}/logo/portal`)).url,
   })
 }

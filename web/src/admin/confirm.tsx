@@ -14,6 +14,8 @@ export interface ConfirmRequest {
   /** Extra content under the message (e.g. a reason field). */
   body?: ReactNode
   confirmLabel: string
+  /** Label of the button that closes the dialog ("Cancelar" by default). */
+  cancelLabel?: string
   tone?: 'danger' | 'primary'
   action: (confirm: boolean) => Promise<unknown>
   onDone?: () => void
@@ -91,7 +93,7 @@ export function useConfirmFlow(): ConfirmFlow {
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={state.busy}>
-            {t('cancel')}
+            {state.req.cancelLabel ?? t('cancel')}
           </Button>
           <Button
             variant={state.step === 'bookings' || state.req.tone !== 'primary' ? 'danger' : 'primary'}

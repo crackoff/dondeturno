@@ -1,5 +1,6 @@
 // Admin panel layout (lazy chunk): desktop sidebar as in AdminSchedule/AdminStudents, phones get the
-// AdminMobile* layout (page header + glass bottom nav). Teachers see the same panel without "Equipo".
+// AdminMobile* layout (page header + glass bottom nav). Teachers see the same panel without "Equipo" and
+// "Escuela". On phones "Escuela" is in the account menu, so the bottom nav keeps four items.
 // People who are also students or the platform owner get links there (sidebar; account menu on phones).
 import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 import { useState, type ReactElement, type ReactNode } from 'react'
@@ -70,6 +71,12 @@ export function AdminLayout(): ReactElement {
             <Link to="/admin/$slug/equipo" params={{ slug }} className={sidebarItemClass}>
               <IconShieldCheck size={20} />
               {t('nav.staff')}
+            </Link>
+          )}
+          {isAdmin && (
+            <Link to="/admin/$slug/escuela" params={{ slug }} className={sidebarItemClass}>
+              <IconBuilding size={20} />
+              {t('nav.school')}
             </Link>
           )}
           <OtherPanelLinks me={me} />
@@ -243,6 +250,20 @@ export function AdminPageHeader({
         className="top-[52px] left-4 w-[min(300px,calc(100%-32px))]"
       >
         <GymMenuItems membership={membership} onPick={() => setOpen(false)} />
+        {membership.role === 'admin' && (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              icon={<IconBuilding size={20} />}
+              onClick={() => {
+                setOpen(false)
+                void navigate({ to: '/admin/$slug/escuela', params: { slug: membership.gym.slug } })
+              }}
+            >
+              {t('nav.school')}
+            </MenuItem>
+          </>
+        )}
         {(panels.student || panels.owner) && <MenuSeparator />}
         {panels.student && (
           <MenuItem

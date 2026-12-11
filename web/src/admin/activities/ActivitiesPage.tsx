@@ -3,11 +3,11 @@ import { useState, type ReactElement } from 'react'
 import { formatDuration } from '@/i18n/format'
 import { adminT as t } from '@/i18n/admin'
 import { cx } from '@/lib/cx'
-import { ColorSwatches, PALETTE, type PaletteKey } from '@/ui/ColorSwatches'
+import { ColorSwatches, PALETTE } from '@/ui/ColorSwatches'
 import { Button, EmptyState, IconButton, IconEdit, IconLayers, IconPlus, Input, Label, SearchInput, Select, Switch, Tag, toast } from '@/ui'
 import { AdminPageHeader } from '../AdminLayout'
 import { useActivities, useDeleteActivity, useSaveActivity, type Activity } from '../api'
-import { ErrorBox, FieldError, FormDialog, LoadState, gridStyle, matches, useAdmin } from '../common'
+import { ErrorBox, FieldError, FormDialog, LoadState, colorLabel, gridStyle, matches, useAdmin } from '../common'
 import { useConfirmFlow, type ConfirmFlow } from '../confirm'
 import { endTime } from '../lib/dates'
 import { useAdminError, type AdminErrorInfo } from '../lib/errors'
@@ -17,23 +17,6 @@ const COLUMNS = 'minmax(220px, 2.2fr) 1fr 0.7fr 1.8fr 60px'
 const DURATIONS = [30, 45, 60, 75, 90, 120, 150, 180, 240]
 
 type Editing = { kind: 'new' } | { kind: 'edit'; id: number } | null
-
-const COLOR_NAMES: Record<PaletteKey, string> = {
-  red: t('color.red'),
-  orange: t('color.orange'),
-  amber: t('color.amber'),
-  green: t('color.green'),
-  teal: t('color.teal'),
-  sky: t('color.sky'),
-  blue: t('color.blue'),
-  violet: t('color.violet'),
-  pink: t('color.pink'),
-  gray: t('color.gray'),
-}
-
-function colorLabel(key: PaletteKey): string {
-  return COLOR_NAMES[key]
-}
 
 export function ActivitiesPage(): ReactElement {
   const { membership, slug, tz } = useAdmin()
