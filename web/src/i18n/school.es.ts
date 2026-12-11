@@ -89,8 +89,8 @@ export const schoolEs = {
   'register.freeBox.title': 'Gratis para siempre',
   'register.freeBox.text': 'Horarios, reservas, estudiantes y equipo: todo lo que hace DondeTurno, sin costo y sin fecha de vencimiento. No es un período de prueba.',
   'register.freeBox.paidLead': 'Lo único pago es opcional:',
-  'register.freeBox.paid': ' mostrar el logo de tu escuela en lugar de las iniciales, por USD 79 / año. Lo decidís cuando quieras, desde el panel.',
-  'register.freeMobile.text': 'Todo DondeTurno, sin costo y sin tarjeta. Lo único pago es opcional: tu logo (USD 79 / año).',
+  'register.freeBox.paid': ' mostrar el logo de tu escuela en lugar de las iniciales, por USD 79 / año + IVA. Lo decidís cuando quieras, desde el panel.',
+  'register.freeMobile.text': 'Todo DondeTurno, sin costo y sin tarjeta. Lo único pago es opcional: tu logo (USD 79 / año + IVA).',
   // Not on the boards (listed in the PR).
   'register.err.name': 'Escribí el nombre de la escuela.',
   'register.err.slugEmpty': 'Elegí el link de tu escuela.',
