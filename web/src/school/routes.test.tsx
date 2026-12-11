@@ -74,8 +74,9 @@ describe('features off on the server', () => {
   it('keeps Google when only email sign-in is off', async () => {
     stubApi(null, options({ providers: ['google'], email_link: false, school_signup: true }))
     await renderApp('/escuela')
-    expect(await screen.findByRole('link', { name: /Google/ })).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'Correo electrónico' })).not.toBeInTheDocument()
+    // The form shows Google and email while the options load; the email part goes once they arrive.
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Correo electrónico' })).not.toBeInTheDocument())
+    expect(screen.getByRole('link', { name: /Google/ })).toBeInTheDocument()
     expect(screen.queryByText('Todavía no abrimos el registro de escuelas')).not.toBeInTheDocument()
   })
 
