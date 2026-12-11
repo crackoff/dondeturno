@@ -48,11 +48,13 @@ func platformLogoDTO(l billing.LogoState) PlatformGymLogo {
 	return PlatformGymLogo{State: LogoStateNone}
 }
 
-// onePlatformGym converts one gym with its logo subscription state.
+// onePlatformGym converts one gym with its logo subscription state. The change is already saved when this
+// runs, so a failed logo read shows the gym without a logo instead of reporting the change as failed.
 func (s *Server) onePlatformGym(ctx context.Context, g platform.Gym) (PlatformGym, error) {
 	logo, err := s.billing().State(ctx, g.Gym.ID)
 	if err != nil {
-		return PlatformGym{}, err
+		s.Logger.Error("load logo state", "gym_id", g.Gym.ID, "err", err)
+		logo = billing.LogoState{}
 	}
 	return s.platformGymDTO(g, logo), nil
 }

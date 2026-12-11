@@ -585,8 +585,10 @@ checkout by itself. No sign-in is needed there.
    subscription.
 4. The gym comes from the stored row (by `paddle_subscription_id`) or, the first time, from the signed `customData`.
    Older payloads never overwrite newer ones (`paddle_updated_at`). Events for unknown gyms are logged and acknowledged.
-   The `customData` signature uses the webhook secret, so rotate that secret only when no checkout is open: a
-   checkout opened before the rotation can no longer be linked to its gym.
+   The `customData` signature uses the webhook secret. A checkout signed with the old secret can no longer be linked
+   to its gym, and its first subscription webhook may come after the checkout has closed. So before rotating the
+   secret, turn checkout off (unset `DT_PADDLE_CLIENT_TOKEN` and `DT_PADDLE_PRICE_ID`), wait until every completed purchase shows its logo
+   (Paddle has delivered the subscription events), then rotate and turn checkout back on.
 5. Answers 200 once stored; 5xx makes Paddle retry.
 
 **Manage and cancel.** "Administrar pago" asks the server for a customer portal link

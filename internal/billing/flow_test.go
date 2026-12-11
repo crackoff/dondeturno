@@ -94,6 +94,11 @@ func (f *fakePaddle) serve(w http.ResponseWriter, r *http.Request) {
 		if body["effective_from"] != "next_billing_period" {
 			f.t.Errorf("cancel effective_from %q", body["effective_from"])
 		}
+		if s["scheduled_change"] != nil { // what Paddle answers for a second cancel
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"error":{"code":"subscription_locked_pending_changes"}}`))
+			return
+		}
 		period := s["current_billing_period"].(map[string]any)
 		s["scheduled_change"] = map[string]any{"action": "cancel", "effective_at": period["ends_at"]}
 		s["updated_at"] = time.Now().UTC().Format(time.RFC3339Nano)
@@ -318,6 +323,16 @@ func TestLogoFlow(t *testing.T) {
 	hook(fmt.Sprintf("evt_txn_%d", n), "transaction.completed", map[string]any{"id": "txn_1", "status": "completed", "subscription_id": sub2}).Expect(t, 200)
 	if s = school(); s.Logo.State != api.LogoStateActive || s.Gym.LogoUrl == nil {
 		t.Fatalf("renewed %+v", s.Logo)
+	}
+
+	// Paddle already has a cancel scheduled that was never saved here (the save failed): canceling again
+	// takes Paddle's state instead of failing.
+	scheduled := subscription(sub2, "active", t2.Add(30*time.Second), &end, s.Checkout.CustomData)
+	scheduled["scheduled_change"] = map[string]any{"action": "cancel", "effective_at": end.Format(time.RFC3339Nano)}
+	paddle.set(scheduled)
+	env.Do("POST", base+"/logo/cancel", nil, adminTok).Expect(t, 200).JSON(t, &s)
+	if s.Logo.State != api.LogoStateActive || !s.Logo.CancelAtPeriodEnd {
+		t.Fatalf("already scheduled %+v", s.Logo)
 	}
 
 	// A refund (adjustment) reloads the subscription: canceled in Paddle → lapsed again.

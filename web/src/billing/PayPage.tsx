@@ -2,7 +2,7 @@
 // with a new card, invoices). Initializing Paddle.js on this page opens that transaction's checkout.
 // Signing in is not needed: Paddle already knows the transaction and its customer.
 import { Link, useSearch } from '@tanstack/react-router'
-import { useEffect, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { useCommonT } from '@/i18n/common'
 import { useDocumentLang, useLocale } from '@/i18n/locale'
 import { Button, IconAlert, IconCheck, IconExternal, MessageScreen, PoweredBy, Spinner } from '@/ui'
@@ -34,13 +34,20 @@ export function PayPage(): ReactElement {
   )
 
   const billing = config.data
+  // The checkout opens by itself only on entering the page or for a new transaction, not when the language
+  // changes (another tab can change it after the buyer closed the checkout).
+  const localeRef = useRef(locale)
+  useEffect(() => {
+    localeRef.current = locale
+  }, [locale])
   useEffect(() => {
     if (!txn || !billing) return
     // Back on this page after leaving it (browser history): Paddle.js is already set up and will not open
     // `_ptxn` again by itself, so open the transaction explicitly.
-    const open = paddleInitialized() ? openTransaction(billing, txn, locale) : loadPaddle(billing, locale)
+    const lang = localeRef.current
+    const open = paddleInitialized() ? openTransaction(billing, txn, lang) : loadPaddle(billing, lang)
     open.catch(() => setStatus('error'))
-  }, [txn, billing, locale])
+  }, [txn, billing])
 
   const footer = <PoweredBy label={t('app.poweredBy')} />
   const home = (

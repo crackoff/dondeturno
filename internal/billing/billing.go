@@ -141,14 +141,24 @@ func (s *Service) Cancel(ctx context.Context, gymID, actorID uint64) (LogoState,
 	// Every renewal stops (two overlapping checkouts make two subscriptions).
 	for _, id := range st.Renewing {
 		sub, err := s.API.CancelAtPeriodEnd(ctx, id)
-		if err != nil {
+		var apiErr *APIError
+		switch {
+		case errors.As(err, &apiErr) && apiErr.Code == "subscription_locked_pending_changes":
+			// Already scheduled (an earlier cancel was accepted but its state was not saved): take Paddle's
+			// current state and go on with the other renewals.
+			if sub, err = s.API.GetSubscription(ctx, id); err != nil {
+				s.log().Error("paddle get subscription failed", "gym_id", gymID, "subscription", id, "err", err)
+				return LogoState{}, ErrPaddleFailed
+			}
+		case err != nil:
 			s.log().Error("paddle cancel failed", "gym_id", gymID, "subscription", id, "err", err)
 			return LogoState{}, ErrPaddleFailed
-		}
-		// Who asked is recorded as soon as Paddle has accepted, even if saving the new state fails below
-		// (the webhook brings the state later).
-		if err := audit(ctx, store.New(s.DB), gymID, actorID, "logo.cancel", map[string]any{"subscription_id": id}); err != nil {
-			s.log().Error("audit logo.cancel failed", "gym_id", gymID, "subscription", id, "err", err)
+		default:
+			// Who asked is recorded as soon as Paddle has accepted, even if saving the new state fails below
+			// (the webhook brings the state later).
+			if err := audit(ctx, store.New(s.DB), gymID, actorID, "logo.cancel", map[string]any{"subscription_id": id}); err != nil {
+				s.log().Error("audit logo.cancel failed", "gym_id", gymID, "subscription", id, "err", err)
+			}
 		}
 		err = database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
 			return s.save(ctx, q, gymID, sub, "api.cancel")
