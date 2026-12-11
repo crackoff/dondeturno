@@ -53,6 +53,9 @@ func NormalizeEmail(raw string) (string, error) {
 // RequestEmailLink sends a sign-in link by email (POST /auth/email-link). An unknown address gets a new user,
 // whose email is verified when the link is opened. captcha is the Turnstile token (checked when configured).
 func (s *Service) RequestEmailLink(ctx context.Context, raw, captcha, ip string) error {
+	if !s.EmailLinkEnabled() {
+		return ErrEmailSignInUnavailable
+	}
 	if !s.Limiter.Allow("email-link:ip:"+ip, LimitEmailPerIP.N, LimitEmailPerIP.Window) {
 		return apperr.ErrRateLimited
 	}

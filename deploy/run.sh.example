@@ -44,11 +44,11 @@ export DT_MEDIA_URL=https://media.dondeturno.app
 # Leave both empty to hide the Google button.
 export DT_GOOGLE_CLIENT_ID='<google-client-id>'
 export DT_GOOGLE_CLIENT_SECRET='<google-client-secret>'
-# Resend API key for school sign-in emails (required in production).
+# Resend API key for school sign-in emails (empty = school email sign-in off).
 export DT_RESEND_API_KEY='<resend-api-key>'
 # Sender of those emails, on the domain verified in Resend.
 export DT_EMAIL_FROM='DondeTurno <no-responder@dondeturno.app>'
-# Cloudflare Turnstile widget for the email-link request and school registration (required in production).
+# Cloudflare Turnstile widget for the email-link request and school registration (empty = both off).
 export DT_TURNSTILE_SITE_KEY='<turnstile-site-key>'
 export DT_TURNSTILE_SECRET='<turnstile-secret>'
 # Paddle Billing for the paid school logo (ARCHITECTURE.md §17). sandbox or production.

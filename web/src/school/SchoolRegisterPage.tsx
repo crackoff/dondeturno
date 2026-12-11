@@ -6,11 +6,12 @@ import { useAuthOptions, useLogout } from '@/api/auth'
 import { isApiError } from '@/api/client'
 import { useAuthedMe } from '@/api/me'
 import type { SignupCountry } from '@/api/types'
+import { LegalLinks } from '@/app/LegalLinks'
 import { formatMonthYear } from '@/i18n/format'
 import { useDocumentLang } from '@/i18n/locale'
 import { schoolT as t } from '@/i18n/school'
 import { cx } from '@/lib/cx'
-import { Alert, AppIcon, Button, GymTile, IconAlert, IconCheck, IconChevronDown } from '@/ui'
+import { Alert, AppIcon, Button, GymTile, IconAlert, IconCheck, IconChevronDown, MessageScreen } from '@/ui'
 import { useCreateSchool, useSlugCheck } from './api'
 import { SIGNUP_TIMEZONES, siteHost, slugify, slugifyTyping } from './lib'
 import { Turnstile } from './Turnstile'
@@ -243,6 +244,25 @@ export function SchoolRegisterPage(): ReactElement {
         {t('register.slugHint')}
       </span>
     )
+
+  // Registration is off on servers without Turnstile (the endpoints answer 503 there).
+  if (options && !options.school_signup) {
+    return (
+      <MessageScreen
+        tone="warn"
+        icon={<IconAlert size={34} strokeWidth={1.8} />}
+        title={t('closed.title')}
+        footer={<LegalLinks lang="es" />}
+        actions={
+          <Button variant="outline" size="lg" block disabled={logout.isPending} onClick={() => logout.mutate()}>
+            {t('register.logout')}
+          </Button>
+        }
+      >
+        {t('closed.text')}
+      </MessageScreen>
+    )
+  }
 
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-tx">

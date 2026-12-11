@@ -30,10 +30,10 @@ type Config struct {
 	// School staff sign-in and registration (§5.3).
 	GoogleClientID     string // OAuth client of the Google sign-in; Google is offered only when set
 	GoogleClientSecret string
-	ResendAPIKey       string // email through Resend; unset outside production → emails are logged
+	ResendAPIKey       string // email through Resend; unset → logged outside production, email sign-in off in production
 	ResendAPIBase      string // override for tests, default https://api.resend.com
 	EmailFrom          string // e.g. "DondeTurno <no-responder@dondeturno.app>"
-	TurnstileSiteKey   string // Cloudflare Turnstile; the check is skipped when unset (development only)
+	TurnstileSiteKey   string // Cloudflare Turnstile; unset → no check outside production, school sign-up off in production
 	TurnstileSecret    string
 	TurnstileVerifyURL string // override for tests
 
@@ -72,6 +72,37 @@ func (c Config) GoogleEnabled() bool { return c.GoogleClientID != "" && c.Google
 
 // TurnstileEnabled reports whether the Cloudflare Turnstile check runs (registration and email-link requests).
 func (c Config) TurnstileEnabled() bool { return c.TurnstileSiteKey != "" && c.TurnstileSecret != "" }
+
+// EmailEnabled reports whether sign-in emails can go out: through Resend, or to the log outside production.
+// Production never logs them: without DT_RESEND_API_KEY school email sign-in is off.
+func (c Config) EmailEnabled() bool { return c.ResendAPIKey != "" || !c.Production() }
+
+// CaptchaReady reports whether the requests guarded by Turnstile (registration, email-link requests) may run:
+// Turnstile is configured, or this is not production. Production never takes them without the check.
+func (c Config) CaptchaReady() bool { return c.TurnstileEnabled() || !c.Production() }
+
+// MissingKey is an unset optional production setting and the school feature that is off without it.
+type MissingKey struct{ Key, Off string }
+
+// MissingKeys lists, in production, every unset key of the optional school features (one startup warning
+// each). Students' SMS links and phone sign-in never depend on them.
+func (c Config) MissingKeys() []MissingKey {
+	if !c.Production() {
+		return nil
+	}
+	var out []MissingKey
+	add := func(key, val, off string) {
+		if val == "" {
+			out = append(out, MissingKey{key, off})
+		}
+	}
+	add("DT_RESEND_API_KEY", c.ResendAPIKey, "school email sign-in")
+	add("DT_TURNSTILE_SITE_KEY", c.TurnstileSiteKey, "school registration and email-link requests")
+	add("DT_TURNSTILE_SECRET", c.TurnstileSecret, "school registration and email-link requests")
+	add("DT_GOOGLE_CLIENT_ID", c.GoogleClientID, "Google sign-in")
+	add("DT_GOOGLE_CLIENT_SECRET", c.GoogleClientSecret, "Google sign-in")
+	return out
+}
 
 // TLSEnabled reports whether the main listener serves HTTPS.
 func (c Config) TLSEnabled() bool { return c.TLSCert != "" && c.TLSKey != "" }
@@ -185,14 +216,6 @@ func Load(get func(string) string) (Config, error) {
 	}
 	if (c.TurnstileSiteKey == "") != (c.TurnstileSecret == "") {
 		errs = append(errs, errors.New("DT_TURNSTILE_SITE_KEY and DT_TURNSTILE_SECRET must be set together"))
-	}
-	if c.Production() {
-		if c.ResendAPIKey == "" {
-			errs = append(errs, errors.New("production needs DT_RESEND_API_KEY (school sign-in emails)"))
-		}
-		if !c.TurnstileEnabled() {
-			errs = append(errs, errors.New("production needs DT_TURNSTILE_SITE_KEY and DT_TURNSTILE_SECRET"))
-		}
 	}
 	switch c.PaddleEnv {
 	case "sandbox", "production":

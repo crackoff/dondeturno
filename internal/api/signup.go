@@ -15,7 +15,9 @@ func (s *Server) signup() *signup.Service {
 
 // GetAuthOptions: (GET /auth/options)
 func (s *Server) GetAuthOptions(_ context.Context, _ GetAuthOptionsRequestObject) (GetAuthOptionsResponseObject, error) {
-	out := GetAuthOptions200JSONResponse{Providers: []AuthOptionsProviders{}}
+	out := GetAuthOptions200JSONResponse{
+		Providers: []AuthOptionsProviders{}, EmailLink: s.Auth.EmailLinkEnabled(), SchoolSignup: s.Auth.CaptchaReady(),
+	}
 	for _, p := range s.Auth.OAuthProviders() {
 		out.Providers = append(out.Providers, AuthOptionsProviders(p))
 	}

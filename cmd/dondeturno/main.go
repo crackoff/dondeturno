@@ -170,12 +170,17 @@ func newSender(cfg config.Config, log *slog.Logger) sms.Sender {
 	return &sms.Console{Logger: log}
 }
 
-// newEmailSender is Resend when DT_RESEND_API_KEY is set, else the console (development: the link is logged).
+// newEmailSender is Resend when DT_RESEND_API_KEY is set, else the console in development (the link is logged)
+// and nothing in production (email sign-in is off; links never go to the log there).
 func newEmailSender(cfg config.Config, log *slog.Logger) email.Sender {
-	if cfg.ResendAPIKey != "" {
+	switch {
+	case cfg.ResendAPIKey != "":
 		return &email.Resend{APIKey: cfg.ResendAPIKey, From: cfg.EmailFrom, APIBase: cfg.ResendAPIBase}
+	case cfg.Production():
+		return email.Off{}
+	default:
+		return &email.Console{Logger: log}
 	}
-	return &email.Console{Logger: log}
 }
 
 // newAuth builds the auth service with the configured school sign-in providers and captcha.
@@ -197,6 +202,9 @@ func serve(ctx context.Context, cfg config.Config, db *sql.DB, log *slog.Logger)
 		return err
 	}
 	migrated.Store(true)
+	for _, m := range cfg.MissingKeys() {
+		log.Warn("optional setting missing: feature off", "key", m.Key, "off", m.Off)
+	}
 
 	notifier := alert.Log{Logger: log}
 	sender := newSender(cfg, log)

@@ -5,6 +5,7 @@ package auth_test
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -394,4 +395,69 @@ func TestGoogleLinkNeedsMailboxOwner(t *testing.T) {
 	gid := verifiedEmailUser(t, env, gmail)
 	f.claims.Store(map[string]any{"sub": "4003-" + gmail, "email": gmail, "hd": nil})
 	signedInAs(googleSignIn(t, env, f, "good-code", false), gid)
+}
+
+// Production without Resend or Turnstile starts with school email sign-in and registration off: the options say
+// so and the endpoints answer 503, never taking a request without the captcha. Phone sign-in is unaffected.
+func TestSchoolFeaturesOffInProduction(t *testing.T) {
+	t.Parallel()
+	env := apitest.New(t, sharedDB)
+	env.Auth.Config.Env = "production"
+	ctx := context.Background()
+	q := store.New(env.DB)
+	options := func() api.AuthOptions {
+		t.Helper()
+		var o api.AuthOptions
+		env.Do("GET", "/api/v1/auth/options", nil, "").Expect(t, 200).JSON(t, &o)
+		return o
+	}
+	if o := options(); o.EmailLink || o.SchoolSignup || len(o.Providers) != 0 {
+		t.Fatalf("options %+v", o)
+	}
+	addr := newEmail()
+	env.Do("POST", "/api/v1/auth/email-link", map[string]any{"email": addr}, "").ExpectError(t, 503, "email_signin_unavailable")
+	if msgs, err := q.ListEmailForAddress(ctx, addr); err != nil || len(msgs) != 0 {
+		t.Fatalf("queued %d (err %v)", len(msgs), err)
+	}
+
+	// A verified school user (e.g. through Google) cannot register a school either.
+	uid, err := q.UpsertUserByEmail(ctx, newEmail())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.SetUserEmailVerified(ctx, store.SetUserEmailVerifiedParams{EmailVerifiedAt: sql.NullTime{Time: env.Clock.Now(), Valid: true}, ID: uint64(uid)}); err != nil {
+		t.Fatal(err)
+	}
+	tok := env.Login(uint64(uid))
+	env.Do("GET", "/api/v1/signup/slug?slug=club-sur", nil, tok).ExpectError(t, 503, "signup_unavailable")
+	env.Do("POST", "/api/v1/signup/schools", map[string]any{"name": "Club Sur", "slug": "club-sur", "country": "UY", "accept_terms": true}, tok).
+		ExpectError(t, 503, "signup_unavailable")
+
+	// Resend without Turnstile: still off.
+	env.Auth.Config.ResendAPIKey = "re_x"
+	if o := options(); o.EmailLink || o.SchoolSignup {
+		t.Fatalf("options without Turnstile %+v", o)
+	}
+	env.Do("POST", "/api/v1/auth/email-link", map[string]any{"email": addr}, "").ExpectError(t, 503, "email_signin_unavailable")
+
+	// Both configured: on, with the captcha checked.
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": r.PostForm.Get("response") == "good-token"})
+	}))
+	defer ts.Close()
+	env.Auth.Captcha = &auth.Turnstile{Secret: "sekret", VerifyURL: ts.URL}
+	if o := options(); !o.EmailLink || !o.SchoolSignup {
+		t.Fatalf("options with both %+v", o)
+	}
+	env.Do("POST", "/api/v1/auth/email-link", map[string]any{"email": addr}, "").ExpectError(t, 400, "captcha_failed")
+	env.Do("POST", "/api/v1/auth/email-link", map[string]any{"email": addr, "turnstile_token": "good-token"}, "").Expect(t, 204)
+
+	// Students' and current admins' phone sign-in never depends on these settings.
+	env.Auth.Config.ResendAPIKey = ""
+	env.Auth.Captcha = nil
+	nat, e164, _, _ := student(t, env)
+	env.Do("POST", "/api/v1/auth/request-link", map[string]any{"country": "UY", "phone": nat, "locale": "es"}, "").Expect(t, 204)
+	code, _ := lastCode(t, env.DB, e164)
+	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": code}, "").Expect(t, 200)
 }

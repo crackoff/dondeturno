@@ -157,7 +157,8 @@ paths:
         Creates the user if the address is new; opening the link (15 minutes, single use, `/l/{code}`) verifies it.
         The email is Spanish. Needs a Turnstile token when `AuthOptions.turnstile_site_key` is set.
         Error codes: `email_invalid` (400), `captcha_failed` (400), `rate_limited` (429; 3 per address per hour,
-        10 per IP per hour, 10 emails per address per day).
+        10 per IP per hour, 10 emails per address per day), `email_signin_unavailable` (503; email sign-in is off,
+        see `AuthOptions.email_link`).
       security: []
       requestBody:
         required: true
@@ -172,6 +173,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /me:
     get:
       tags: [auth]
@@ -1185,7 +1188,8 @@ paths:
       summary: Is a school link free?
       description: |
         Live check for the registration form (`status`: `available`, `invalid` or `taken`). `suggestions` are free
-        alternatives (up to 3) when it is not available.
+        alternatives (up to 3) when it is not available. `signup_unavailable` (503) while registration is off
+        (`AuthOptions.school_signup`).
       parameters:
         - name: slug
           in: query
@@ -1214,6 +1218,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /signup/schools:
     post:
       tags: [signup]
@@ -1226,7 +1232,7 @@ paths:
         Needs a Turnstile token when `AuthOptions.turnstile_site_key` is set.
         Error codes: `email_not_verified` (403), `terms_required` (400), `captcha_failed` (400), `slug_invalid` (400),
         `slug_taken` (409, `details.suggestions`: free alternatives), `timezone_invalid` (400), `school_limit` (409),
-        `rate_limited` (429).
+        `rate_limited` (429), `signup_unavailable` (503; registration is off, see `AuthOptions.school_signup`).
       requestBody:
         required: true
         content:
@@ -1250,6 +1256,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 
   # ───────────────────────────── admin-school ─────────────────────────────
   /admin/{slug}/school:
@@ -1638,6 +1646,8 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: The feature is off on this server (an endpoint-specific code such as `signup_unavailable`).
     BadGateway:
       description: An upstream service (Paddle) failed.
       content:
@@ -1789,7 +1799,7 @@ components:
           examples: [K7Q2X9PM]
     AuthOptions:
       type: object
-      required: [providers, turnstile_site_key]
+      required: [providers, turnstile_site_key, email_link, school_signup]
       properties:
         providers:
           type: array
@@ -1800,6 +1810,14 @@ components:
         turnstile_site_key:
           type: [string, 'null']
           description: Cloudflare Turnstile site key; null when the check is off (development).
+        email_link:
+          type: boolean
+          description: |
+            School staff can ask for a sign-in link by email. False in production without the email provider or
+            without Turnstile.
+        school_signup:
+          type: boolean
+          description: School registration is open. False in production without Turnstile.
     EmailLinkRequest:
       type: object
       required: [email]

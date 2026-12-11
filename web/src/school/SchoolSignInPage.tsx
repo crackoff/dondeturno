@@ -137,6 +137,10 @@ export function SchoolSignInPage(): ReactElement {
 
   const siteKey = options?.turnstile_site_key ?? null
   const showGoogle = options === undefined || options.providers.includes('google')
+  // Off on servers without the email provider or Turnstile (the endpoint answers 503 there).
+  const showEmail = options === undefined || options.email_link
+  // Registration not open yet, or nothing to sign in with: say so instead of an empty form.
+  const closed = options !== undefined && (!options.school_signup || (!options.email_link && !showGoogle))
 
   const send = (to: string, onDone: () => void, onFail: (err: unknown) => void): void => {
     request.mutate(
@@ -311,51 +315,62 @@ export function SchoolSignInPage(): ReactElement {
         </div>
 
         <form noValidate onSubmit={onSubmit} className="m-0 flex flex-col gap-2.5">
-          {showGoogle && (
+          {closed && (
+            <Alert tone="warn" role="status" title={t('closed.title')}>
+              {t('closed.text')}
+            </Alert>
+          )}
+          {showGoogle && <GoogleButton />}
+          {showGoogle && showEmail && (
+            <div aria-hidden="true" className="my-1.5 flex items-center gap-3 text-[13px] text-tx3">
+              <span className="h-px flex-1 bg-bd" />
+              {t('signIn.orEmail')}
+              <span className="h-px flex-1 bg-bd" />
+            </div>
+          )}
+          {showEmail && (
             <>
-              <GoogleButton />
-              <div aria-hidden="true" className="my-1.5 flex items-center gap-3 text-[13px] text-tx3">
-                <span className="h-px flex-1 bg-bd" />
-                {t('signIn.orEmail')}
-                <span className="h-px flex-1 bg-bd" />
-              </div>
+              <label htmlFor="sc-email" className="text-sm font-semibold">
+                {t('signIn.emailLabel')}
+              </label>
+              <input
+                ref={input}
+                id="sc-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={254}
+                placeholder={t('signIn.emailPlaceholder')}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setError(null)
+                }}
+                aria-invalid={fieldError || undefined}
+                aria-describedby={errorText ? 'sc-msg' : undefined}
+                className="box-border h-[54px] rounded-[14px] border border-bd bg-sf px-3.5 text-[17px] text-tx outline-none focus-visible:border-ac aria-[invalid=true]:border-[1.5px] aria-[invalid=true]:border-dng"
+              />
             </>
           )}
-          <label htmlFor="sc-email" className="text-sm font-semibold">
-            {t('signIn.emailLabel')}
-          </label>
-          <input
-            ref={input}
-            id="sc-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={254}
-            placeholder={t('signIn.emailPlaceholder')}
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value)
-              setError(null)
-            }}
-            aria-invalid={fieldError || undefined}
-            aria-describedby={errorText ? 'sc-msg' : undefined}
-            className="box-border h-[54px] rounded-[14px] border border-bd bg-sf px-3.5 text-[17px] text-tx outline-none focus-visible:border-ac aria-[invalid=true]:border-[1.5px] aria-[invalid=true]:border-dng"
-          />
           {errorText && (
             <Alert tone="danger" id="sc-msg" title={t(errorText[0])}>
               {t(errorText[1])}
             </Alert>
           )}
-          {captcha}
-          <Button type="submit" size="lg" className="mt-1.5" loading={request.isPending}>
-            {request.isPending ? t('signIn.submitting') : t('signIn.submit')}
-          </Button>
-          <p className="m-0 mt-1 text-center text-[13px] leading-[1.45] text-tx3">
-            {t('signIn.note.before')}
-            <span className="font-semibold text-tx2">{t('signIn.note.free')}</span>.
-          </p>
+          {showEmail && (
+            <>
+              {captcha}
+              <Button type="submit" size="lg" className="mt-1.5" loading={request.isPending}>
+                {request.isPending ? t('signIn.submitting') : t('signIn.submit')}
+              </Button>
+              <p className="m-0 mt-1 text-center text-[13px] leading-[1.45] text-tx3">
+                {t('signIn.note.before')}
+                <span className="font-semibold text-tx2">{t('signIn.note.free')}</span>.
+              </p>
+            </>
+          )}
         </form>
       </div>
     </AuthLayout>
