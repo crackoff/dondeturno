@@ -654,5 +654,8 @@ shows any stored logo whether paid or not, while Paddle keeps renewing. So once 
 `00005` down migration (it drops the subscription rows and the event log; nothing is canceled at Paddle). Prefer rolling
 forward with a fix. If an older binary must run: it does not answer `POST /webhooks/paddle` with 200, so Paddle
 records those deliveries as failed and retries them; replay any still failed from Paddle's notification log once the
-new binary is back. Clear `gyms.logo_key` for schools whose logo is not paid; renewals and cancellations stay managed
-in Paddle meanwhile.
+new binary is back. Before starting it, copy `id, logo_key` of every gym with a logo to a backup table, then clear
+`gyms.logo_key` for schools whose logo is not paid. While it runs, check Paddle daily for subscriptions that ended
+or went unpaid and clear those schools' keys too. Once the new binary is back and the notifications are replayed,
+restore each saved key where `logo_key` is still empty (an admin who uploaded a new logo meanwhile keeps it); the
+paid rule then decides again what shows. Renewals and cancellations stay managed in Paddle meanwhile.

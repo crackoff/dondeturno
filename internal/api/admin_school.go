@@ -42,12 +42,14 @@ func (s *Server) PaddleWebhook(w http.ResponseWriter, r *http.Request) { s.billi
 
 // school builds the School response for the current gym (reloaded, so it reflects changes in this request).
 func (s *Server) school(ctx context.Context, gymID uint64) (School, error) {
-	return s.schoolTolerant(ctx, gymID, false)
+	return s.schoolTolerant(ctx, gymID, "")
 }
 
-// schoolTolerant is school; with tolerant, a failed logo state read is logged and shown as no logo (used after a
-// change is already saved, so the change is not reported as failed).
-func (s *Server) schoolTolerant(ctx context.Context, gymID uint64, tolerant bool) (School, error) {
+// schoolTolerant is school, used after a change is saved. When the school's stored link differs from addressSlug
+// (the link the request came in on), the old address no longer finds it, so a failed logo state read is logged
+// and shown as no logo instead of hiding the saved change; the browser then loads the new address. With an empty
+// addressSlug, or the same link, the read stays strict.
+func (s *Server) schoolTolerant(ctx context.Context, gymID uint64, addressSlug string) (School, error) {
 	g, err := s.Q().GetGymByID(ctx, gymID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return School{}, apperr.ErrGymNotFound
@@ -55,6 +57,7 @@ func (s *Server) schoolTolerant(ctx context.Context, gymID uint64, tolerant bool
 	if err != nil {
 		return School{}, err
 	}
+	tolerant := addressSlug != "" && g.Slug != addressSlug
 	st, err := s.billing().State(ctx, g.ID)
 	if err != nil && !tolerant {
 		return School{}, err
@@ -111,11 +114,8 @@ func (s *Server) UpdateSchool(ctx context.Context, req UpdateSchoolRequestObject
 	if _, err := s.platform().Update(ctx, auth.MustUser(ctx).ID, a.GymID(), ch); err != nil {
 		return nil, err
 	}
-	// Saved. With a new link the old one no longer finds the school, so a failed logo read must not hide the
-	// save: the browser then loads the new address, which reads the logo again (this answer's logo is not used).
-	// Without a new link an error is fine: saving the same values again is harmless.
-	renamed := b.Slug != nil && *b.Slug != a.Gym.Slug
-	out, err := s.schoolTolerant(ctx, a.GymID(), renamed)
+	// Saved. Compared with the stored link (another admin may have renamed it meanwhile), not with this body.
+	out, err := s.schoolTolerant(ctx, a.GymID(), a.Gym.Slug)
 	if err != nil {
 		return nil, err
 	}
