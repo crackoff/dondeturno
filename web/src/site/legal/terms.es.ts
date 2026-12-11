@@ -1,11 +1,11 @@
 // Términos y condiciones (texto que rige). La traducción al inglés está en terms.en.ts: mismas secciones, mismos ids.
-import { CONTACT_EMAIL, DELETION_DAYS, LOGO_PRICE_USD, SELLER, SHUTDOWN_NOTICE_DAYS, SMS_PER_NUMBER_PER_DAY, TERMS_NOTICE_DAYS } from '../config'
+import { CONTACT_EMAIL, DELETION_DAYS, LOGO_PRICE_USD, REFUND_DAYS, SELLER, SHUTDOWN_NOTICE_DAYS, SMS_PER_NUMBER_PER_DAY, TERMS_NOTICE_DAYS } from '../config'
 import type { LegalContent } from './types'
 
 export const termsEs: LegalContent = {
   summary: [
     'DondeTurno es gratis para siempre, para las escuelas y para sus estudiantes.',
-    `Lo único pago es mostrar el logo de tu escuela: USD ${LOGO_PRICE_USD} por año, es opcional y no incluye soporte. Los reembolsos se explican en la [política de reembolsos](/reembolsos).`,
+    `Lo único pago es mostrar el logo de tu escuela: USD ${LOGO_PRICE_USD} por año, es opcional y no incluye soporte. Podés pedir el reembolso de cada pago dentro de los ${REFUND_DAYS} días, según la [política de reembolsos](/reembolsos).`,
     'El pago del logo se hace con Paddle, que es quien vende y factura.',
   ],
   sections: [
@@ -58,7 +58,7 @@ export const termsEs: LegalContent = {
         'Si el pago vence o se cancela, el logo deja de mostrarse y vuelven las iniciales. La imagen que subiste se conserva, así que si volvés a pagar se muestra de nuevo. Todo lo demás sigue siendo gratis.',
         'La venta, el cobro y la facturación los hace Paddle. Nuestro proceso de pedido lo realiza nuestro revendedor en línea Paddle.com. Paddle.com es el Merchant of Record (vendedor registrado) de todos nuestros pedidos. Paddle atiende todas las consultas de los clientes sobre pagos y se ocupa de las devoluciones. Al comprar también aceptás los [términos para compradores de Paddle](https://www.paddle.com/legal/checkout-buyer-terms).',
         'Según el país desde el que pagues, Paddle puede sumar impuestos al precio durante el pago. El importe final se muestra antes de confirmar la compra.',
-        'Los reembolsos se rigen por la [política de reembolsos](/reembolsos).',
+        `Podés pedir el reembolso completo de cada pago, el primero o una renovación, dentro de los ${REFUND_DAYS} días de haberlo hecho, a través de Paddle. Los reembolsos se rigen por la [política de reembolsos](/reembolsos).`,
       ],
     },
     {

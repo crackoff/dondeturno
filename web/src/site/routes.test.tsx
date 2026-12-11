@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { calendar, session } from '@/student/fixtures'
 import { json, meOf, member, renderApp, stubApi } from '@/test/app'
-import { CONTACT_EMAIL, LOGO_PRICE_USD } from './config'
+import { CONTACT_EMAIL, LOGO_PRICE_USD, REFUND_DAYS } from './config'
 import { LEGAL_CONTENT } from './legal'
 
 const HERO = 'Tus estudiantes reservan su clase desde el celular.'
@@ -33,6 +33,8 @@ describe('/ (signed out)', () => {
     expect(screen.getByText('El logo de tu escuela')).toBeInTheDocument()
     expect(screen.getByText(/Los impuestos pueden sumarse al pagar, según el país\./)).toBeInTheDocument()
     expect(screen.getByText('Estudiantes ilimitados.', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText(`Podés pedir el reembolso completo dentro de los ${REFUND_DAYS} días de cada pago.`)).toBeInTheDocument()
+    expect(screen.queryByText(/no tiene reembolso/i)).not.toBeInTheDocument()
   })
 
   it('keeps the student sign-in one tap away', async () => {

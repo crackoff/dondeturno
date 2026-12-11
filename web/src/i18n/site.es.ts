@@ -1,6 +1,6 @@
 // Public page (/, /precios) and school sign-in placeholder (/escuela). Spanish only, like the admin panel.
 // The page follows design/Public.dc.html (desktop) and design/PublicMobile.dc.html (phone).
-import { LOGO_PRICE_USD } from '@/site/config'
+import { LOGO_PRICE_USD, REFUND_DAYS } from '@/site/config'
 
 export const siteEs = {
   'meta.title': 'DondeTurno · Agenda de clases para gimnasios y escuelas',
@@ -61,6 +61,7 @@ export const siteEs = {
   'logo.fact.cosmetic': 'Es solo estético: no agrega funciones.',
   'logo.fact.support': 'No incluye soporte.',
   'logo.fact.renewal': 'Suscripción anual: se renueva sola cada año hasta que la canceles.',
+  'logo.fact.refund': `Podés pedir el reembolso completo dentro de los ${REFUND_DAYS} días de cada pago.`,
   'logo.fact.lapse': 'Si no lo renovás, vuelven las iniciales y todo sigue gratis.',
 
   'final.title': 'Registrá tu escuela en un minuto',

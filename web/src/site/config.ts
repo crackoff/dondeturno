@@ -19,10 +19,10 @@ export const SHUTDOWN_NOTICE_DAYS = 30
 export const TERMS_NOTICE_DAYS = 15
 
 /**
- * Days after a charge in which the buyer can ask for a full refund of the logo subscription (Refund policy §2).
- * PROVISIONAL: Paddle rejects "no refunds" and wants 14 to 90 days; the owner has not chosen the wording yet.
+ * Days after a charge (first payment or yearly renewal) in which the buyer can ask for a full refund of the logo
+ * subscription (Refund policy §2). Paddle requires a seller refund window of 14 to 90 days; the owner chose 14.
  */
-export const REFUND_DAYS = 30
+export const REFUND_DAYS = 14
 
 /** Days to delete or anonymize data after a school or a person asks for it (Privacy §5). */
 export const DELETION_DAYS = 30
@@ -32,12 +32,12 @@ export const LEGAL_UPDATED = '2026-12-10'
 
 /** Who sells and operates the service, as printed in the Terms. Spanish and English forms of the same line. */
 export const SELLER = {
-  es: 'PENDIENTE: línea del vendedor',
-  en: 'PENDING: seller line',
+  es: 'Oleg Krekov (krekov.ai)',
+  en: 'Oleg Krekov (krekov.ai)',
 } as const
 
 /** Public contact email (homepage footer, Terms, Privacy, Refunds). */
-export const CONTACT_EMAIL = 'pendiente@example.invalid'
+export const CONTACT_EMAIL = 'hola@dondeturno.app'
 
 /** What still waits for the owner. Empty when everything is filled in. */
-export const PENDING_OWNER: readonly string[] = ['seller line', 'contact email', 'refund wording']
+export const PENDING_OWNER: readonly string[] = []

@@ -224,7 +224,7 @@ function Pricing({ topLevel = false }: { topLevel?: boolean }): ReactElement {
           </div>
           <p className="m-0 text-sm leading-normal text-tx2">{t('logo.text')}</p>
           <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] leading-[1.45] text-tx2">
-            {(['logo.fact.cosmetic', 'logo.fact.support', 'logo.fact.renewal', 'logo.fact.lapse'] as const).map((k) => (
+            {(['logo.fact.cosmetic', 'logo.fact.support', 'logo.fact.renewal', 'logo.fact.refund', 'logo.fact.lapse'] as const).map((k) => (
               <Fact key={k}>{t(k)}</Fact>
             ))}
           </ul>

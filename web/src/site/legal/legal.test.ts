@@ -4,7 +4,7 @@ import { legalEs } from '@/i18n/legal.es'
 import { siteEs } from '@/i18n/site.es'
 import { LOCALES, type Locale } from '@/i18n/core'
 import { LEGAL_DOCS, LEGAL_PATHS, legalPath, type LegalDoc } from '@/lib/legalPaths'
-import { CONTACT_EMAIL, LEGAL_UPDATED, LOGO_PRICE_USD, PENDING_OWNER, SELLER, SMS_PER_NUMBER_PER_DAY } from '../config'
+import { CONTACT_EMAIL, LEGAL_UPDATED, LOGO_PRICE_USD, PENDING_OWNER, REFUND_DAYS, SELLER, SMS_PER_NUMBER_PER_DAY } from '../config'
 import { formatLegalDate } from './date'
 import { LEGAL_CONTENT } from './index'
 import { parseInline } from './parseInline'
@@ -167,5 +167,25 @@ describe('the public page and the legal pages agree on the price', () => {
   it('prints the same price everywhere', () => {
     expect(siteEs['logo.price']).toBe(`USD ${LOGO_PRICE_USD}`)
     expect(siteEs['meta.pricingDescription']).toContain(`USD ${LOGO_PRICE_USD}`)
+  })
+})
+
+describe('refund window', () => {
+  it('is inside the 14 to 90 days Paddle asks of sellers', () => {
+    expect(REFUND_DAYS).toBeGreaterThanOrEqual(14)
+    expect(REFUND_DAYS).toBeLessThanOrEqual(90)
+  })
+
+  it.each(LOCALES)('%s: the Refund policy and the Terms state the window', (lang) => {
+    for (const doc of ['refunds', 'terms'] as const) expect(text(lang, doc)).toContain(`${REFUND_DAYS} ${lang === 'es' ? 'días' : 'days'}`)
+  })
+
+  it('the public page states the window too', () => {
+    expect(siteEs['logo.fact.refund']).toContain(`${REFUND_DAYS} días`)
+  })
+
+  it('nothing says "no refunds" (Paddle rejects it)', () => {
+    const all = [...LEGAL_DOCS.map((d) => text('es', d)), ...LEGAL_DOCS.map((d) => text('en', d)), ...Object.values(siteEs)]
+    for (const s of all) expect(s).not.toMatch(/no tiene reembolso|sin reembolsos?|todas las ventas son definitivas|no refunds?|all sales (are )?final/i)
   })
 })
