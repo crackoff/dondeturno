@@ -508,7 +508,7 @@ ssh <host> journalctl -u dondeturno -n 50 --no-pager
 - Session and link tokens are stored only as hashes.
 - The app runs as a non-root user with systemd sandboxing; its MariaDB user has rights only on `dondeturno.*` and connects over the local socket.
 - Origin reachable only through Cloudflare (Authenticated Origin Pulls); real client IP from `CF-Connecting-IP`.
-- Security headers: strict CSP (self + `media.dondeturno.app`, plus Paddle's checkout: `cdn.paddle.com` scripts and `*.paddle.com` frames and requests), HSTS, `X-Content-Type-Options`, `Referrer-Policy: same-origin`.
+- Security headers: strict CSP (self + `media.dondeturno.app`, plus, only when `DT_PADDLE_CLIENT_TOKEN` is set, Paddle's checkout: `cdn.paddle.com` scripts and `*.paddle.com` frames and requests), HSTS, `X-Content-Type-Options`, `Referrer-Policy: same-origin`.
 - Audit log for hold/unhold, student create/edit, session cancel, gym suspend, logo subscription changes.
 - Card data never reaches DondeTurno: Paddle's checkout runs in Paddle's frame. The server stores only Paddle ids and the subscription state.
 
@@ -587,8 +587,10 @@ checkout by itself. No sign-in is needed there.
    Older payloads never overwrite newer ones (`paddle_updated_at`). Events for unknown gyms are logged and acknowledged.
    The `customData` signature uses the webhook secret. A checkout signed with the old secret can no longer be linked
    to its gym, and its first subscription webhook may come after the checkout has closed. So before rotating the
-   secret, turn checkout off (unset `DT_PADDLE_CLIENT_TOKEN` and `DT_PADDLE_PRICE_ID`), wait until every completed purchase shows its logo
-   (Paddle has delivered the subscription events), then rotate and turn checkout back on.
+   secret, turn checkout off (unset `DT_PADDLE_CLIENT_TOKEN` and `DT_PADDLE_PRICE_ID`), wait a day and until every completed
+   purchase shows its logo (Paddle has delivered the subscription events), then rotate and turn checkout back on. The
+   Escuela page reloads its checkout data when "Pagar" is clicked, so only a checkout already on screen keeps the old
+   signature.
 5. Answers 200 once stored; 5xx makes Paddle retry.
 
 **Manage and cancel.** "Administrar pago" asks the server for a customer portal link

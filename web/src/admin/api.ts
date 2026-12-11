@@ -327,6 +327,8 @@ export function useSchool(slug: string, refetchInterval: number | false = false)
 function useSchoolDone(): (school: School) => Promise<void> {
   const qc = useQueryClient()
   return async (school) => {
+    // A GET that started before the change must not write the older school back over this answer.
+    await qc.cancelQueries({ queryKey: adminKeys.school(school.gym.slug) })
     qc.setQueryData(adminKeys.school(school.gym.slug), school)
     await qc.invalidateQueries({ queryKey: meKey })
   }

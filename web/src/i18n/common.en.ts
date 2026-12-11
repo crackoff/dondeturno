@@ -78,7 +78,7 @@ export const commonEn: MessagesLike<CommonMessages> = {
   'pay.done.title': 'Thanks! We got your payment',
   'pay.done.text': 'DondeTurno updates in a few minutes. You can close this page.',
   'pay.closed.title': 'You closed the checkout',
-  'pay.closed.text': 'Nothing was charged. You can open it again any time.',
+  'pay.closed.text': 'If you completed the payment, Paddle emails you the receipt. If not, you can open it again any time.',
   'pay.reopen': 'Open the checkout',
   'pay.invalid.title': 'This payment link is not valid',
   'pay.invalid.text': 'Check that you opened the full link Paddle sent you.',

@@ -77,7 +77,7 @@ export const commonEs = {
   'pay.done.title': '¡Gracias! Recibimos tu pago',
   'pay.done.text': 'En unos minutos se actualiza en DondeTurno. Ya podés cerrar esta página.',
   'pay.closed.title': 'Cerraste el pago',
-  'pay.closed.text': 'No se cobró nada. Podés abrirlo de nuevo cuando quieras.',
+  'pay.closed.text': 'Si completaste el pago, Paddle te manda el recibo por email. Si no, podés abrirlo de nuevo cuando quieras.',
   'pay.reopen': 'Abrir el pago',
   'pay.invalid.title': 'Este link de pago no es válido',
   'pay.invalid.text': 'Revisá que hayas abierto el link completo que te mandó Paddle.',

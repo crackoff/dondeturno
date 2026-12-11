@@ -111,21 +111,42 @@ export function eventName(event: PaddleEvent): string {
   return event.name ?? event.type ?? ''
 }
 
+function eventData(event: PaddleEvent): Record<string, unknown> | null {
+  return event.data && typeof event.data === 'object' ? (event.data as Record<string, unknown>) : null
+}
+
+/** The checkout's `customData` (`gym_id`, `user_id`, `dt_sig`), when the event carries it. */
+export function eventCustomData(event: PaddleEvent): Record<string, unknown> | null {
+  const cd = eventData(event)?.custom_data
+  return cd && typeof cd === 'object' ? (cd as Record<string, unknown>) : null
+}
+
+/** The checkout's transaction (`txn_…`), when the event carries it. */
+export function eventTransactionId(event: PaddleEvent): string | null {
+  const id = eventData(event)?.transaction_id
+  return typeof id === 'string' ? id : null
+}
+
 export interface LogoCheckout {
   customData: Record<string, string>
   email?: string | null
 }
 
-/** Opens the overlay checkout for the yearly logo price. */
-export async function openLogoCheckout(config: BillingConfig, checkout: LogoCheckout): Promise<void> {
+/**
+ * Opens the overlay checkout for the yearly logo price. `stillWanted` is asked once Paddle.js has loaded: if the
+ * admin has left the school that asked, nothing opens. Resolves to whether the checkout was opened.
+ */
+export async function openLogoCheckout(config: BillingConfig, checkout: LogoCheckout, stillWanted: () => boolean = () => true): Promise<boolean> {
   if (!config.price_id) throw new PaddleUnavailableError()
   const paddle = await loadPaddle(config)
+  if (!stillWanted()) return false
   paddle.Checkout.open({
     items: [{ priceId: config.price_id, quantity: 1 }],
     customData: checkout.customData,
     ...(checkout.email ? { customer: { email: checkout.email } } : {}),
     settings: { displayMode: 'overlay', locale: 'es', theme: theme() },
   })
+  return true
 }
 
 /** Opens the checkout of an existing transaction again (`/pago` after the person closed it). */

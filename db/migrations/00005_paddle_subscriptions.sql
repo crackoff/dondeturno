@@ -12,7 +12,7 @@ CREATE TABLE gym_subscriptions (
   current_period_end      DATETIME(3)  NULL,
   cancel_at_period_end    BOOLEAN      NOT NULL DEFAULT FALSE,
   ended_at                DATETIME(3)  NULL,
-  paddle_updated_at       DATETIME(3)  NOT NULL,
+  paddle_updated_at       DATETIME(6)  NOT NULL,  -- microseconds, as Paddle sends them: orders updates in one millisecond
   created_at              DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at              DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),

@@ -6,7 +6,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
 import { meKey } from '@/api/me'
 import { useBillingConfig } from '@/billing/api'
-import { eventName, onPaddleEvent, openLogoCheckout } from '@/billing/paddle'
+import { eventCustomData, eventName, onPaddleEvent, openLogoCheckout } from '@/billing/paddle'
 import { adminT as t } from '@/i18n/admin'
 import { formatDate } from '@/i18n/format'
 import { cx } from '@/lib/cx'
@@ -76,10 +76,19 @@ export function SchoolPage(): ReactElement {
     toast(t('saved'), { tone: 'success' })
   }, [])
 
+  // Only a checkout for this school counts (a checkout opened for another school can finish after switching).
+  const gymId = school.data?.checkout?.custom_data.gym_id
+  const gymIdRef = useRef(gymId)
+  useEffect(() => {
+    gymIdRef.current = gymId
+  }, [gymId])
+  useEffect(() => setConfirming('no'), [slug])
   useEffect(
     () =>
       onPaddleEvent((event) => {
-        if (eventName(event) === 'checkout.completed') setConfirming('waiting')
+        if (eventName(event) !== 'checkout.completed') return
+        const paidGym = eventCustomData(event)?.gym_id
+        if (paidGym === undefined || paidGym === gymIdRef.current) setConfirming('waiting')
       }),
     [],
   )
@@ -128,6 +137,7 @@ export function SchoolPage(): ReactElement {
   const logo = (
     <LogoCard
       school={data}
+      refresh={async () => (await school.refetch()).data}
       slug={slug}
       tz={membership.gym.timezone}
       mobile={!desktop}
@@ -204,6 +214,9 @@ function SchoolForm({ school, slug, formId, inlineSubmit, onSaved, onPendingChan
   const [color, setColor] = useState(gym.color.toUpperCase())
   const [country, setCountry] = useState<CountryCode>(initialCountry)
   const [timezone, setTimezone] = useState(gym.timezone)
+  // What the form started from (or last saved): only fields changed from it are sent, so a change another admin
+  // made meanwhile is not overwritten with this form's older value.
+  const [base, setBase] = useState(() => ({ name: gym.name, slug: gym.slug, color: gym.color.toUpperCase(), country: initialCountry, timezone: gym.timezone }))
   const [touched, setTouched] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const update = useUpdateSchool(slug)
@@ -235,12 +248,13 @@ function SchoolForm({ school, slug, formId, inlineSubmit, onSaved, onPendingChan
     setTouched(true)
     setError(null)
     if (!name.trim() || !isValidSlug(slugValue)) return
+    const values = { name: name.trim(), slug: slugValue, color, country, timezone }
     const body: SchoolUpdate = {
-      ...(name.trim() !== gym.name ? { name: name.trim() } : {}),
-      ...(slugValue !== gym.slug ? { slug: slugValue } : {}),
-      ...(country !== gym.country ? { country } : {}),
-      ...(timezone !== gym.timezone ? { timezone } : {}),
-      ...(color !== gym.color.toUpperCase() ? { color } : {}),
+      ...(values.name !== base.name ? { name: values.name } : {}),
+      ...(values.slug !== base.slug ? { slug: values.slug } : {}),
+      ...(values.country !== base.country ? { country: values.country } : {}),
+      ...(values.timezone !== base.timezone ? { timezone: values.timezone } : {}),
+      ...(values.color !== base.color ? { color: values.color } : {}),
     }
     if (Object.keys(body).length === 0) {
       onSaved?.()
@@ -249,6 +263,7 @@ function SchoolForm({ school, slug, formId, inlineSubmit, onSaved, onPendingChan
     update.mutate(body, {
       onSuccess: (s) => {
         if (s.gym.slug !== gym.slug) return // the page reloads on the new address and confirms there
+        setBase(values)
         toast(t('saved'), { tone: 'success' })
         onSaved?.()
       },
@@ -355,7 +370,10 @@ function SchoolEditDialog({ school, slug, onClose }: { school: School; slug: str
   const [pending, setPending] = useState(false)
   return (
     <FormDialog
-      onClose={onClose}
+      // While saving, the sheet stays open: an error (link taken…) must reach the form.
+      onClose={() => {
+        if (!pending) onClose()
+      }}
       title={t('school.data')}
       footer={
         <>
@@ -377,6 +395,8 @@ function SchoolEditDialog({ school, slug, onClose }: { school: School; slug: str
 
 interface LogoCardProps {
   school: School
+  /** Reloads the school (fresh checkout data) and returns it. */
+  refresh: () => Promise<School | undefined>
   slug: string
   tz: string
   mobile: boolean
@@ -384,7 +404,7 @@ interface LogoCardProps {
   confirm: ConfirmFlow
 }
 
-function LogoCard({ school, slug, tz, mobile, confirming, confirm }: LogoCardProps): ReactElement {
+function LogoCard({ school, refresh, slug, tz, mobile, confirming, confirm }: LogoCardProps): ReactElement {
   const { logo, gym } = school
   const config = useBillingConfig()
   const [opening, setOpening] = useState(false)
@@ -399,12 +419,53 @@ function LogoCard({ school, slug, tz, mobile, confirming, confirm }: LogoCardPro
 
   const billing = config.data
   const canPay = !!billing && billing.enabled && !!billing.price_id && !!school.checkout
-  const pay = (): void => {
-    if (!billing || !school.checkout) return
+
+  // The school this card shows now, and whether a checkout it opened is on screen (for checkout.error).
+  const slugRef = useRef(slug)
+  const ownCheckout = useRef(false)
+  useEffect(() => {
+    slugRef.current = slug
+    return () => {
+      slugRef.current = ''
+    }
+  }, [slug])
+  useEffect(
+    () =>
+      onPaddleEvent((event) => {
+        const name = eventName(event)
+        if (name === 'checkout.error' && ownCheckout.current) {
+          ownCheckout.current = false
+          toast(t('logo.payUnavailable'), { tone: 'danger' })
+        } else if (name === 'checkout.closed' || name === 'checkout.completed') {
+          ownCheckout.current = false
+        }
+      }),
+    [],
+  )
+
+  const pay = async (): Promise<void> => {
+    const started = slug
     setOpening(true)
-    void openLogoCheckout(billing, { customData: school.checkout.custom_data, email: school.checkout.email })
-      .catch(() => toast(t('logo.payUnavailable'), { tone: 'danger' }))
-      .finally(() => setOpening(false))
+    try {
+      // Fresh settings and checkout data first: another admin may have paid already, and the checkout data is
+      // signed with the server's current secret.
+      const [cfg, fresh] = await Promise.all([config.refetch(), refresh()])
+      if (slugRef.current !== started) return
+      const settings = cfg.data
+      if (fresh?.logo.state === 'active') return // paid meanwhile: the card now shows it
+      if (!settings?.enabled || !fresh?.checkout) {
+        toast(t('logo.payUnavailable'), { tone: 'danger' })
+        return
+      }
+      ownCheckout.current = true
+      const opened = await openLogoCheckout(settings, { customData: fresh.checkout.custom_data, email: fresh.checkout.email }, () => slugRef.current === started)
+      if (!opened) ownCheckout.current = false
+    } catch {
+      ownCheckout.current = false
+      toast(t('logo.payUnavailable'), { tone: 'danger' })
+    } finally {
+      setOpening(false)
+    }
   }
 
   const pickFile = (): void => fileRef.current?.click()
@@ -436,23 +497,24 @@ function LogoCard({ school, slug, tz, mobile, confirming, confirm }: LogoCardPro
       onDone: () => toast(t('logo.canceled')),
     })
 
-  const manage = (): void => {
-    // Opened before the request so popup blockers allow it; the portal link is set when it arrives.
+  const manage = async (): Promise<void> => {
+    // Opened before the request so popup blockers allow it; the portal link is set when it arrives. Awaited here
+    // (not in mutate callbacks) so the tab is settled even if the admin has left this page meanwhile.
     const win = window.open('', '_blank')
-    portal.mutate(undefined, {
-      onSuccess: (url) => {
-        if (win) {
-          win.opener = null
-          win.location.href = url
-        } else {
-          window.location.assign(url)
-        }
-      },
-      onError: (err) => {
-        win?.close()
-        toast(errorText(err), { tone: 'danger' })
-      },
-    })
+    let url: string
+    try {
+      url = await portal.mutateAsync()
+    } catch (err) {
+      win?.close()
+      toast(errorText(err), { tone: 'danger' })
+      return
+    }
+    if (win) {
+      win.opener = null
+      win.location.href = url
+    } else {
+      window.location.assign(url)
+    }
   }
 
   const pill =
@@ -474,7 +536,7 @@ function LogoCard({ school, slug, tz, mobile, confirming, confirm }: LogoCardPro
       className={cx('text-[15px]', mobile ? 'h-[52px] rounded-[14px]' : 'h-12 rounded-xl')}
       disabled={!canPay || confirming !== 'no'}
       loading={opening}
-      onClick={pay}
+      onClick={() => void pay()}
     >
       {label}
       {!opening && <IconExternal size={16} />}
@@ -568,7 +630,7 @@ function LogoCard({ school, slug, tz, mobile, confirming, confirm }: LogoCardPro
             size="custom"
             className={cx('text-sm', mobile ? 'h-12 rounded-[14px] text-[15px]' : 'h-11 flex-[1_1_180px] rounded-xl px-3.5')}
             loading={portal.isPending}
-            onClick={manage}
+            onClick={() => void manage()}
           >
             {t('logo.manage')}
             {!portal.isPending && <IconExternal size={16} />}

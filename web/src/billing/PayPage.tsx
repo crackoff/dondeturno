@@ -7,7 +7,7 @@ import { useCommonT } from '@/i18n/common'
 import { useDocumentLang, useLocale } from '@/i18n/locale'
 import { Button, IconAlert, IconCheck, IconExternal, MessageScreen, PoweredBy, Spinner } from '@/ui'
 import { useBillingConfig } from './api'
-import { eventName, loadPaddle, onPaddleEvent, openTransaction, paddleInitialized } from './paddle'
+import { eventName, eventTransactionId, loadPaddle, onPaddleEvent, openTransaction, paddleInitialized } from './paddle'
 
 type Status = 'loading' | 'open' | 'done' | 'closed' | 'error'
 
@@ -21,9 +21,16 @@ export function PayPage(): ReactElement {
   const config = useBillingConfig()
   const [status, setStatus] = useState<Status>('loading')
 
+  // Events of another transaction (an earlier `_ptxn` on this page) are ignored.
+  const txnRef = useRef(txn)
+  useEffect(() => {
+    txnRef.current = txn
+  }, [txn])
   useEffect(
     () =>
       onPaddleEvent((event) => {
+        const id = eventTransactionId(event)
+        if (id !== null && id !== txnRef.current) return
         const name = eventName(event)
         if (name === 'checkout.loaded') setStatus('open')
         else if (name === 'checkout.completed') setStatus('done')
@@ -42,11 +49,18 @@ export function PayPage(): ReactElement {
   }, [locale])
   useEffect(() => {
     if (!txn || !billing) return
+    setStatus('loading') // a new transaction starts over
+    let current = true
     // Back on this page after leaving it (browser history): Paddle.js is already set up and will not open
     // `_ptxn` again by itself, so open the transaction explicitly.
     const lang = localeRef.current
     const open = paddleInitialized() ? openTransaction(billing, txn, lang) : loadPaddle(billing, lang)
-    open.catch(() => setStatus('error'))
+    open.catch(() => {
+      if (current) setStatus('error')
+    })
+    return () => {
+      current = false
+    }
   }, [txn, billing])
 
   const footer = <PoweredBy label={t('app.poweredBy')} />

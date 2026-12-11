@@ -65,9 +65,11 @@ func (s *Server) ListPlatformGyms(ctx context.Context, _ ListPlatformGymsRequest
 	if err != nil {
 		return nil, err
 	}
+	// The logo column is optional: if subscriptions cannot be read, list the gyms without it.
 	subs, err := s.Q().ListAllGymSubscriptions(ctx)
 	if err != nil {
-		return nil, err
+		s.Logger.Error("load logo subscriptions", "err", err)
+		subs = nil
 	}
 	logos := billing.StatesByGym(subs, s.now())
 	out := ListPlatformGyms200JSONResponse{Gyms: make([]PlatformGym, 0, len(list))}

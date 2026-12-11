@@ -217,7 +217,7 @@ func paramsFrom(gymID uint64, sub Subscription) store.UpsertGymSubscriptionParam
 		PaddleCustomerID:     sub.CustomerID,
 		Status:               sub.Status,
 		CancelAtPeriodEnd:    sub.ScheduledChange != nil && sub.ScheduledChange.Action == "cancel",
-		PaddleUpdatedAt:      sub.UpdatedAt.UTC().Truncate(time.Millisecond),
+		PaddleUpdatedAt:      sub.UpdatedAt.UTC().Truncate(time.Microsecond),
 	}
 	if b := sub.CurrentBillingPeriod; b != nil && !b.EndsAt.IsZero() {
 		p.CurrentPeriodEnd = sql.NullTime{Time: b.EndsAt.UTC().Truncate(time.Millisecond), Valid: true}

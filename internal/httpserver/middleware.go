@@ -127,16 +127,24 @@ const (
 	paddleHosts   = "https://*.paddle.com"
 )
 
-// SecurityHeaders sets CSP and the other security headers on every response (§14).
+// SecurityHeaders sets CSP and the other security headers on every response (§14). Paddle's hosts are allowed
+// only when the checkout is configured.
 func SecurityHeaders(cfg config.Config) Middleware {
+	scripts, hosts, frames := "", "", "'self'"
+	permissions := "camera=(), microphone=(), geolocation=(), payment=()"
+	if cfg.PaddleClientToken != "" {
+		scripts, hosts, frames = " "+paddleScripts, " "+paddleHosts, paddleHosts
+		// payment: Apple Pay / Google Pay inside Paddle's checkout frame.
+		permissions = `camera=(), microphone=(), geolocation=(), payment=("https://buy.paddle.com" "https://sandbox-buy.paddle.com")`
+	}
 	csp := strings.Join([]string{
 		"default-src 'self'",
-		"script-src 'self' " + paddleScripts,
-		"style-src 'self' 'unsafe-inline' " + paddleScripts,
-		"img-src 'self' data: blob: " + originOf(cfg.MediaURL) + " " + paddleHosts,
-		"font-src 'self' " + paddleScripts,
-		"connect-src 'self' " + paddleHosts,
-		"frame-src " + paddleHosts,
+		"script-src 'self'" + scripts,
+		"style-src 'self' 'unsafe-inline'" + scripts,
+		"img-src 'self' data: blob: " + originOf(cfg.MediaURL) + hosts,
+		"font-src 'self'" + scripts,
+		"connect-src 'self'" + hosts,
+		"frame-src " + frames,
 		"manifest-src 'self'",
 		"worker-src 'self'",
 		"object-src 'none'",
@@ -153,8 +161,7 @@ func SecurityHeaders(cfg config.Config) Middleware {
 			h.Set("Referrer-Policy", "same-origin")
 			h.Set("X-Frame-Options", "DENY")
 			h.Set("Cross-Origin-Opener-Policy", "same-origin")
-			// payment: Apple Pay / Google Pay inside Paddle's checkout frame.
-			h.Set("Permissions-Policy", `camera=(), microphone=(), geolocation=(), payment=("https://buy.paddle.com" "https://sandbox-buy.paddle.com")`)
+			h.Set("Permissions-Policy", permissions)
 			if hsts {
 				h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 			}

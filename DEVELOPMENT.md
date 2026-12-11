@@ -152,7 +152,7 @@ transaction after the core step (Order 10), must be idempotent, and can use `e.G
 - Errors: `{"error":{"code","message","details"?}}`; unknown `/api` paths → 404 `not_found` (401 first if signed out).
 - CSP: `default-src 'self'`, images also from `DT_MEDIA_URL`, inline styles allowed, no inline scripts, no external
   fonts — the SPA must self-host fonts. The only third party allowed is Paddle's checkout (`cdn.paddle.com`,
-  `*.paddle.com`).
+  `*.paddle.com`), and only when `DT_PADDLE_CLIENT_TOKEN` is set.
 - SPA: `/assets/*` cached 1 year, `index.html` no-cache, unknown non-file paths → `index.html`.
 
 ## Config (env)

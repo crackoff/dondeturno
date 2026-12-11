@@ -42,6 +42,12 @@ func (s *Server) PaddleWebhook(w http.ResponseWriter, r *http.Request) { s.billi
 
 // school builds the School response for the current gym (reloaded, so it reflects changes in this request).
 func (s *Server) school(ctx context.Context, gymID uint64) (School, error) {
+	return s.schoolTolerant(ctx, gymID, false)
+}
+
+// schoolTolerant is school; with tolerant, a failed logo state read is logged and shown as no logo (used after a
+// change is already saved, so the change is not reported as failed).
+func (s *Server) schoolTolerant(ctx context.Context, gymID uint64, tolerant bool) (School, error) {
 	g, err := s.Q().GetGymByID(ctx, gymID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return School{}, apperr.ErrGymNotFound
@@ -50,8 +56,12 @@ func (s *Server) school(ctx context.Context, gymID uint64) (School, error) {
 		return School{}, err
 	}
 	st, err := s.billing().State(ctx, g.ID)
-	if err != nil {
+	if err != nil && !tolerant {
 		return School{}, err
+	}
+	if err != nil {
+		s.Logger.Error("load logo state", "gym_id", g.ID, "err", err)
+		st = billing.LogoState{}
 	}
 	logo := SchoolLogo{
 		State:             LogoStateNone,
@@ -97,7 +107,8 @@ func (s *Server) UpdateSchool(ctx context.Context, req UpdateSchoolRequestObject
 	if _, err := s.platform().Update(ctx, auth.MustUser(ctx).ID, a.GymID(), ch); err != nil {
 		return nil, err
 	}
-	out, err := s.school(ctx, a.GymID())
+	// Saved: with a new link the old one no longer finds the school, so a failed logo read must not hide that.
+	out, err := s.schoolTolerant(ctx, a.GymID(), true)
 	if err != nil {
 		return nil, err
 	}
