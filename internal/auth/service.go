@@ -155,6 +155,10 @@ type Invite struct {
 // students, staff, platform first admin, "Reenviar link"). Returns the link (useful in tests).
 func (s *Service) IssueInvite(ctx context.Context, q *store.Queries, inv Invite) (string, error) {
 	now := s.now()
+	// Before the token row (it references the gym): see sms.LockGymInvites.
+	if err := sms.LockGymInvites(ctx, q, inv.GymID); err != nil {
+		return "", err
+	}
 	if err := q.RevokeUnusedInvites(ctx, store.RevokeUnusedInvitesParams{
 		Now: sql.NullTime{Time: now, Valid: true}, UserID: inv.UserID, GymID: sql.NullInt64{Int64: int64(inv.GymID), Valid: true},
 	}); err != nil {

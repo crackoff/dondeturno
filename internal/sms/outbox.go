@@ -54,9 +54,21 @@ func Enqueue(ctx context.Context, q *store.Queries, toE164, body string, now tim
 	return enqueue(ctx, q, 0, toE164, body, now)
 }
 
+// LockGymInvites locks the gym row, so one school's invite count and insert never interleave with another
+// transaction's and MaxInvitesPerGymPerDay is exact. EnqueueInvite takes it; a transaction that first writes rows
+// referencing the gym (memberships, login tokens) takes it at its start instead, so the shared lock those writes
+// put on the gym row is never upgraded later (two invites of one school would deadlock).
+func LockGymInvites(ctx context.Context, q *store.Queries, gymID uint64) error {
+	_, err := q.LockGymForInvites(ctx, gymID)
+	return err
+}
+
 // EnqueueInvite is Enqueue for an invite a gym sends: it also counts toward the gym's daily cap and returns
-// ErrGymInviteLimit past MaxInvitesPerGymPerDay.
+// ErrGymInviteLimit past MaxInvitesPerGymPerDay. Call it inside a transaction (see LockGymInvites).
 func EnqueueInvite(ctx context.Context, q *store.Queries, gymID uint64, toE164, body string, now time.Time) error {
+	if err := LockGymInvites(ctx, q, gymID); err != nil {
+		return err
+	}
 	n, err := q.CountRecentInvitesForGym(ctx, store.CountRecentInvitesForGymParams{
 		GymID: sql.NullInt64{Int64: int64(gymID), Valid: true}, Since: now.Add(-day),
 	})
@@ -144,22 +156,6 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 			}
 			w.Logger.Warn("sms dropped: daily limit", "outbox_id", r.ID, "phone", maskPhone(r.PhoneE164))
 			continue
-		}
-		// Same for the school's invite cap: EnqueueInvite counts without a lock, concurrent invites can pass it.
-		if r.GymID.Valid {
-			gymSent, err := qs.CountSentInvitesForGym(ctx, store.CountSentInvitesForGymParams{
-				GymID: r.GymID, Since: sql.NullTime{Time: w.now().Add(-day), Valid: true},
-			})
-			if err != nil {
-				return len(rows), err
-			}
-			if gymSent >= MaxInvitesPerGymPerDay {
-				if err := qs.MarkSMSFailed(ctx, store.MarkSMSFailedParams{Error: nullStr("daily invite limit per school reached"), ID: r.ID}); err != nil {
-					return len(rows), err
-				}
-				w.Logger.Warn("sms dropped: school invite limit", "outbox_id", r.ID, "gym_id", r.GymID.Int64)
-				continue
-			}
 		}
 		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		id, sendErr := w.Sender.Send(sendCtx, r.PhoneE164, r.Body)

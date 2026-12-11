@@ -95,25 +95,6 @@ func (q *Queries) CountRecentSMSForPhone(ctx context.Context, arg CountRecentSMS
 	return count, err
 }
 
-const countSentInvitesForGym = `-- name: CountSentInvitesForGym :one
-SELECT COUNT(*) FROM sms_outbox
-WHERE gym_id = ? AND status = 'sent' AND sent_at > ?
-`
-
-type CountSentInvitesForGymParams struct {
-	GymID sql.NullInt64
-	Since sql.NullTime
-}
-
-// Invite SMS a gym got delivered since a time. Daily cap per school, checked again right before sending (the
-// single worker makes it exact even when invites were queued concurrently).
-func (q *Queries) CountSentInvitesForGym(ctx context.Context, arg CountSentInvitesForGymParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countSentInvitesForGym, arg.GymID, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countSentSMSForPhone = `-- name: CountSentSMSForPhone :one
 SELECT COUNT(*) FROM sms_outbox
 WHERE phone_e164 = ? AND status = 'sent' AND sent_at > ?
@@ -234,6 +215,18 @@ func (q *Queries) ListSMSForPhone(ctx context.Context, phoneE164 string) ([]SmsO
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockGymForInvites = `-- name: LockGymForInvites :one
+SELECT id FROM gyms WHERE id = ? FOR UPDATE
+`
+
+// Serializes a school's invites: EnqueueInvite counts and inserts under this lock (sms.LockGymInvites).
+func (q *Queries) LockGymForInvites(ctx context.Context, id uint64) (uint64, error) {
+	row := q.db.QueryRowContext(ctx, lockGymForInvites, id)
+	var id_2 uint64
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const markSMSFailed = `-- name: MarkSMSFailed :exec

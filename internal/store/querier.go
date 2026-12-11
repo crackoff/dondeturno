@@ -28,9 +28,6 @@ type Querier interface {
 	CountRecentInvitesForGym(ctx context.Context, arg CountRecentInvitesForGymParams) (int64, error)
 	// Messages queued or sent to a phone since a time (failed ones never reached it). Daily cap.
 	CountRecentSMSForPhone(ctx context.Context, arg CountRecentSMSForPhoneParams) (int64, error)
-	// Invite SMS a gym got delivered since a time. Daily cap per school, checked again right before sending (the
-	// single worker makes it exact even when invites were queued concurrently).
-	CountSentInvitesForGym(ctx context.Context, arg CountSentInvitesForGymParams) (int64, error)
 	// Messages delivered to a phone since a time. Daily cap, checked again right before sending.
 	CountSentSMSForPhone(ctx context.Context, arg CountSentSMSForPhoneParams) (int64, error)
 	// Any status: a session with booking history is cancelled instead of deleted.
@@ -146,6 +143,8 @@ type Querier interface {
 	// All roles of one user in one gym (admin first).
 	ListUserGymMemberships(ctx context.Context, arg ListUserGymMembershipsParams) ([]Membership, error)
 	ListWeekSessions(ctx context.Context, arg ListWeekSessionsParams) ([]Session, error)
+	// Serializes a school's invites: EnqueueInvite counts and inserts under this lock (sms.LockGymInvites).
+	LockGymForInvites(ctx context.Context, id uint64) (uint64, error)
 	// Serializes bookings per person (all gyms), see §7.
 	LockUser(ctx context.Context, id uint64) (uint64, error)
 	MarkEmailFailed(ctx context.Context, arg MarkEmailFailedParams) error

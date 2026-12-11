@@ -67,9 +67,10 @@ var LimitOAuthPerIP = Limit{20, 10 * time.Minute}
 // ErrOAuthUnverified is returned when the provider's email is missing or not verified.
 var ErrOAuthUnverified = apperr.Forbidden("oauth_unverified", "the provider did not verify this email")
 
-// ErrOAuthEmailTaken is returned when the email belongs to an existing account and the provider does not own the
-// mailbox (a non-Gmail, non-Workspace address): the person signs in with the email link instead.
-var ErrOAuthEmailTaken = apperr.Conflict("oauth_email", "this email already has an account; sign in with the email link")
+// ErrOAuthEmailProof is returned for a new identity whose provider does not own the mailbox (a non-Gmail,
+// non-Workspace address): the address may have changed hands since the provider verified it, so the person signs
+// in with the email link instead (current proof of the mailbox).
+var ErrOAuthEmailProof = apperr.Conflict("oauth_email", "the provider does not own this mailbox; sign in with the email link")
 
 // OAuthProviders lists the configured provider names, sorted.
 func (s *Service) OAuthProviders() []string {
@@ -233,7 +234,7 @@ func (s *Service) OAuthCallback(base string, log *slog.Logger) http.Handler {
 			fail("oauth_unverified")
 			return
 		}
-		if errors.Is(err, ErrOAuthEmailTaken) {
+		if errors.Is(err, ErrOAuthEmailProof) {
 			fail("oauth_email")
 			return
 		}
@@ -253,9 +254,9 @@ func (s *Service) OAuthCallback(base string, log *slog.Logger) http.Handler {
 }
 
 // SignInWithIdentity signs in the person a provider identified (verified emails only). The identity is linked to
-// the user with that email, or to a new one; the dt_session is created as by Redeem. A new identity joins an
-// existing account by email only when the provider owns the mailbox (Identity.Authoritative), or when that account
-// is just an unopened email-link request (no phone, email never verified); otherwise ErrOAuthEmailTaken.
+// the user with that email, or to a new one; the dt_session is created as by Redeem. A new identity is linked or
+// creates a user only when the provider owns the mailbox (Identity.Authoritative); otherwise ErrOAuthEmailProof,
+// for new users and unopened email-link requests too. Identities linked earlier sign in as before.
 func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, userAgent string) (*Redeemed, error) {
 	if !id.EmailVerified || id.Email == "" || id.Subject == "" || id.Provider == "" {
 		return nil, ErrOAuthUnverified
@@ -282,12 +283,12 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, userAgent
 				return err
 			}
 		case errors.Is(err, sql.ErrNoRows):
+			if !id.Authoritative {
+				return ErrOAuthEmailProof
+			}
 			u, err := q.GetUserByEmail(ctx, addr)
 			switch {
 			case err == nil:
-				if !id.Authoritative && (u.PhoneE164.Valid || u.EmailVerifiedAt.Valid || u.IsPlatformOwner) {
-					return ErrOAuthEmailTaken
-				}
 				userID = u.ID
 			case errors.Is(err, sql.ErrNoRows):
 				nid, err := q.UpsertUserByEmail(ctx, addr)

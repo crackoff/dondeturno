@@ -33,8 +33,8 @@ export const schoolEs = {
   'signIn.err.oauthUnverified.text': 'Pedí un link a tu correo para entrar.',
   'captcha.loadError': 'No pudimos cargar la verificación.',
   'captcha.retry': 'Reintentar',
-  'signIn.err.oauthEmail.title': 'Ese correo ya tiene una cuenta',
-  'signIn.err.oauthEmail.text': 'Entrá con el link por correo: escribilo abajo y te lo mandamos.',
+  'signIn.err.oauthEmail.title': 'Entrá con el link por correo',
+  'signIn.err.oauthEmail.text': 'Con este correo, Google no alcanza para confirmar que es tuyo. Escribilo abajo y te mandamos un link.',
 
   // SchoolSignInSent
   'sent.title': 'Revisá tu correo',

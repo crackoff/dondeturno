@@ -8,6 +8,7 @@ import (
 	"dondeturno/internal/apperr"
 	"dondeturno/internal/auth"
 	"dondeturno/internal/database"
+	"dondeturno/internal/sms"
 	"dondeturno/internal/store"
 )
 
@@ -110,6 +111,10 @@ type NewStudent struct {
 func (s *Service) CreateStudent(ctx context.Context, a Actor, in NewStudent) (Person, error) {
 	var id uint64
 	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+		// Before the membership row (it references the gym): see sms.LockGymInvites.
+		if err := sms.LockGymInvites(ctx, q, a.Gym.ID); err != nil {
+			return err
+		}
 		uid, err := q.UpsertUserByPhone(ctx, in.Phone)
 		if err != nil {
 			return err
@@ -193,6 +198,10 @@ func (s *Service) UpdateStudent(ctx context.Context, a Actor, id uint64, ch Stud
 }
 
 func (s *Service) movePhone(ctx context.Context, q *store.Queries, a Actor, m store.Membership, phone string) (uint64, error) {
+	// Before the membership copy (it references the gym): see sms.LockGymInvites.
+	if err := sms.LockGymInvites(ctx, q, a.Gym.ID); err != nil {
+		return 0, err
+	}
 	uid64, err := q.UpsertUserByPhone(ctx, phone)
 	if err != nil {
 		return 0, err

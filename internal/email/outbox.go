@@ -110,7 +110,8 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	qs := store.New(w.DB)
 	for _, r := range rows {
 		attempts := int(r.Attempts) + 1
-		if r.ExpiresAt.Valid && !now.Before(r.ExpiresAt.Time) {
+		// Checked right before each send: earlier messages of the batch may have taken a while.
+		if r.ExpiresAt.Valid && !w.now().Before(r.ExpiresAt.Time) {
 			if err := qs.MarkEmailFailed(ctx, store.MarkEmailFailedParams{Error: nullStr(errExpired), ID: r.ID}); err != nil {
 				return len(rows), err
 			}

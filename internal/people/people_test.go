@@ -253,8 +253,12 @@ func TestCreateStudentInviteAndResend(t *testing.T) {
 	}
 	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": code1}, "").ExpectError(t, 410, "link_expired")
 	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": code3}, "").Expect(t, 200)
-	if n := count(t, env.DB, `SELECT COUNT(*) FROM login_tokens WHERE user_id = ? AND purpose = 'invite' AND revoked_at IS NULL AND used_at IS NULL`, st.UserId); n != 0 {
+	if n := count(t, env.DB, `SELECT COUNT(*) FROM login_tokens WHERE user_id = ? AND gym_id = ? AND purpose = 'invite' AND revoked_at IS NULL AND used_at IS NULL`, st.UserId, f.gym.ID); n != 0 {
 		t.Fatalf("unused live invites %d", n)
+	}
+	// The other gym's invite to the same person is not revoked by this gym's resend.
+	if n := count(t, env.DB, `SELECT COUNT(*) FROM login_tokens WHERE user_id = ? AND gym_id = ? AND purpose = 'invite' AND revoked_at IS NULL AND used_at IS NULL`, st.UserId, f.otherGym.ID); n != 1 {
+		t.Fatalf("other gym's live invites %d", n)
 	}
 	// Rate limit: 3 per membership per hour (this was the 1st).
 	env.Do("POST", fmt.Sprintf("%s/students/%d/resend-link", f.base, st.Id), nil, f.admin).Expect(t, 204)

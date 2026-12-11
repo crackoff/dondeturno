@@ -6,6 +6,7 @@ import (
 
 	"dondeturno/internal/auth"
 	"dondeturno/internal/database"
+	"dondeturno/internal/sms"
 	"dondeturno/internal/store"
 )
 
@@ -47,6 +48,10 @@ type NewStaff struct {
 func (s *Service) CreateStaff(ctx context.Context, a Actor, in NewStaff) (Person, error) {
 	var id uint64
 	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+		// Before the membership row (it references the gym): see sms.LockGymInvites.
+		if err := sms.LockGymInvites(ctx, q, a.Gym.ID); err != nil {
+			return err
+		}
 		uid64, err := q.UpsertUserByPhone(ctx, in.Phone)
 		if err != nil {
 			return err

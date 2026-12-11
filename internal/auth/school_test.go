@@ -169,6 +169,7 @@ func (f *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c := map[string]any{
 		"iss": "https://accounts.google.com", "aud": "cid", "azp": "cid", "exp": time.Now().Add(time.Hour).Unix(),
 		"nonce": f.nonce.Load(), "sub": "1001", "email": "valen@escuela-test.uy", "email_verified": true, "name": "Valentina Ruiz",
+		"hd": "escuela-test.uy", // a Workspace account: Google owns the mailbox
 	}
 	if o, ok := f.claims.Load().(map[string]any); ok {
 		for k, v := range o {
@@ -326,8 +327,8 @@ func verifiedEmailUser(t *testing.T, env *apitest.Env, addr string) uint64 {
 	return u.ID
 }
 
-// A new Google identity joins an existing account by email only when Google owns the mailbox (Gmail or a
-// Workspace domain): another address on a Google account may have changed hands since it was verified.
+// A new Google identity is linked or creates a user only when Google owns the mailbox (Gmail or a Workspace
+// domain): another address on a Google account may have changed hands since Google verified it.
 func TestGoogleLinkNeedsMailboxOwner(t *testing.T) {
 	t.Parallel()
 	env := apitest.New(t, sharedDB)
@@ -349,16 +350,40 @@ func TestGoogleLinkNeedsMailboxOwner(t *testing.T) {
 		}
 	}
 
+	q := store.New(env.DB)
+	refused := func(sub, addr, what string) {
+		t.Helper()
+		f.claims.Store(map[string]any{"sub": sub, "email": addr, "hd": nil})
+		res := googleSignIn(t, env, f, "good-code", false)
+		if res.Status != 303 || res.Header.Get("Location") != "/escuela?error=oauth_email" || res.Cookie(auth.CookieName) != nil {
+			t.Fatalf("%s: %d %q", what, res.Status, res.Header.Get("Location"))
+		}
+		if _, err := q.GetIdentity(context.Background(), store.GetIdentityParams{Provider: "google", ProviderUserID: sub}); err == nil {
+			t.Fatalf("%s: identity linked without mailbox proof", what)
+		}
+	}
+
+	// Custom domain without hd: refused for a verified account, a new user, and an unopened email-link request.
 	addr := newEmail()
 	id := verifiedEmailUser(t, env, addr)
-	f.claims.Store(map[string]any{"sub": "4001-" + addr, "email": addr})
-	res := googleSignIn(t, env, f, "good-code", false)
-	if res.Status != 303 || res.Header.Get("Location") != "/escuela?error=oauth_email" || res.Cookie(auth.CookieName) != nil {
-		t.Fatalf("custom domain without hd: %d %q", res.Status, res.Header.Get("Location"))
+	refused("4001-"+addr, addr, "verified account")
+
+	fresh := newEmail()
+	refused("4004-"+fresh, fresh, "new user")
+	if _, err := q.GetUserByEmail(context.Background(), fresh); err == nil {
+		t.Fatal("new user created without mailbox proof")
 	}
-	if _, err := store.New(env.DB).GetIdentity(context.Background(), store.GetIdentityParams{Provider: "google", ProviderUserID: "4001-" + addr}); err == nil {
-		t.Fatal("identity linked without mailbox proof")
+
+	// The mailbox owner asked for a link; a former holder of the address tries Google before it is opened.
+	pending := newEmail()
+	env.Do("POST", "/api/v1/auth/email-link", map[string]any{"email": pending}, "").Expect(t, 204)
+	refused("4005-"+pending, pending, "unopened email-link request")
+	code, _ := lastEmailCode(t, env, pending)
+	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": code}, "").Expect(t, 200)
+	if u, err := q.GetUserByEmail(context.Background(), pending); err != nil || u.ID == 0 {
+		t.Fatalf("owner %+v (err %v)", u, err)
 	}
+	refused("4005-"+pending, pending, "after the owner opened the link")
 
 	// Workspace account of that domain: linked.
 	f.claims.Store(map[string]any{"sub": "4002-" + addr, "email": addr, "hd": "escuela-test.uy"})
@@ -367,6 +392,6 @@ func TestGoogleLinkNeedsMailboxOwner(t *testing.T) {
 	// Gmail: linked.
 	gmail := fmt.Sprintf("profe%d@gmail.com", emailSeq.Add(1))
 	gid := verifiedEmailUser(t, env, gmail)
-	f.claims.Store(map[string]any{"sub": "4003-" + gmail, "email": gmail})
+	f.claims.Store(map[string]any{"sub": "4003-" + gmail, "email": gmail, "hd": nil})
 	signedInAs(googleSignIn(t, env, f, "good-code", false), gid)
 }

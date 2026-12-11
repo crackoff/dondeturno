@@ -15,11 +15,15 @@ import (
 )
 
 type flakySender struct {
-	err  error
-	sent int
+	err    error
+	sent   int
+	onSend func() // runs on every send, e.g. to move the test clock
 }
 
 func (f *flakySender) Send(context.Context, email.Message) (string, error) {
+	if f.onSend != nil {
+		f.onSend()
+	}
 	if f.err != nil {
 		return "", f.err
 	}
@@ -97,5 +101,21 @@ func TestOutboxStopsAtExpiry(t *testing.T) {
 	}
 	if r := get(plain.ID); r.Status != store.EmailOutboxStatusSent || f.sent != 1 {
 		t.Fatalf("plain row %+v", r)
+	}
+
+	// Expires while an earlier message of the same batch is sending: checked again right before its own send.
+	clock = now.Add(time.Hour)
+	now = clock
+	first := enqueue("primero@escuela-test.uy", time.Time{})
+	second := enqueue("segundo@escuela-test.uy", now.Add(time.Minute))
+	f.onSend = func() { clock = clock.Add(2 * time.Minute) }
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r := get(first.ID); r.Status != store.EmailOutboxStatusSent {
+		t.Fatalf("first row %+v", r)
+	}
+	if r := get(second.ID); r.Status != store.EmailOutboxStatusFailed || !strings.HasPrefix(r.Error.String, "expired") || f.sent != 2 {
+		t.Fatalf("second row %+v, sent %d", r, f.sent)
 	}
 }
