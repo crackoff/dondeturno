@@ -2,7 +2,7 @@
 import { Navigate } from '@tanstack/react-router'
 import { lazy, Suspense, useRef, type ReactElement } from 'react'
 import { useMe } from '@/api/me'
-import { homePath } from '@/lib/session'
+import { homeTarget } from '@/lib/session'
 import { StudentHome } from '@/student/StudentHome'
 import { PendingScreen } from '@/ui'
 
@@ -16,8 +16,14 @@ export function HomePage(): ReactElement {
   if (me) wasSignedIn.current = true
   // The route guard sends staff and the platform owner to their panel, but it lets the page through when `/me`
   // failed with a server error. If `/me` then recovers here, send them on instead of showing the student screen.
-  const target = me ? homePath(me) : '/'
-  if (target !== '/') return <Navigate href={target} replace />
+  const target = me ? homeTarget(me) : null
+  if (target) {
+    return target.to === '/platform' ? (
+      <Navigate to="/platform" replace />
+    ) : (
+      <Navigate to={target.to} params={target.params} replace />
+    )
+  }
   if (wasSignedIn.current) return <StudentHome />
   return (
     <Suspense fallback={<PendingScreen />}>

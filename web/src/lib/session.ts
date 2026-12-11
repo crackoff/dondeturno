@@ -102,11 +102,21 @@ export function defaultStudentMembership(me: Me): Membership | undefined {
   )
 }
 
+/** Where a person who is not a student starts: their admin panel or the platform. */
+export type HomeTarget = { to: '/admin/$slug/horarios'; params: { slug: string } } | { to: '/platform' }
+
+/** The panel of a staff member or the platform owner; null for students and for people with nothing to open. */
+export function homeTarget(me: Me): HomeTarget | null {
+  if (me.memberships.some((m) => m.role === 'student')) return null
+  const staff = me.memberships.find((m) => m.role === 'admin') ?? me.memberships.find((m) => m.role === 'teacher')
+  if (staff) return { to: '/admin/$slug/horarios', params: { slug: staff.gym.slug } }
+  if (me.user.is_platform_owner) return { to: '/platform' }
+  return null
+}
+
 /** Start page for a person: student calendar, else their admin panel, else the platform. */
 export function homePath(me: Me): string {
-  if (me.memberships.some((m) => m.role === 'student')) return '/'
-  const staff = me.memberships.find((m) => m.role === 'admin') ?? me.memberships.find((m) => m.role === 'teacher')
-  if (staff) return `/admin/${encodeURIComponent(staff.gym.slug)}/horarios`
-  if (me.user.is_platform_owner) return '/platform'
-  return '/'
+  const target = homeTarget(me)
+  if (!target) return '/'
+  return target.to === '/platform' ? '/platform' : `/admin/${encodeURIComponent(target.params.slug)}/horarios`
 }
