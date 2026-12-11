@@ -611,3 +611,11 @@ tests. Checkout needs the client token, the price and the webhook secret togethe
 token but no secret); without them the page shows that payment is not available. Without an API key, events that
 need a subscription lookup are not acknowledged, so Paddle retries them once the key is set. The time zone of a school
 cannot change from the Escuela page while classes are scheduled ahead (`timezone_has_classes`).
+
+**Rollback after live purchases.** A binary from before this feature does not process Paddle's notifications and
+shows any stored logo whether paid or not, while Paddle keeps renewing. So once a logo has been sold: never run the
+`00005` down migration (it drops the subscription rows and the event log; nothing is canceled at Paddle). Prefer rolling
+forward with a fix. If an older binary must run: it does not answer `POST /webhooks/paddle` with 200, so Paddle
+records those deliveries as failed and retries them; replay any still failed from Paddle's notification log once the
+new binary is back. Clear `gyms.logo_key` for schools whose logo is not paid; renewals and cancellations stay managed
+in Paddle meanwhile.

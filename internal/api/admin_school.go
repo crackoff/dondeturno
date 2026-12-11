@@ -107,8 +107,11 @@ func (s *Server) UpdateSchool(ctx context.Context, req UpdateSchoolRequestObject
 	if _, err := s.platform().Update(ctx, auth.MustUser(ctx).ID, a.GymID(), ch); err != nil {
 		return nil, err
 	}
-	// Saved: with a new link the old one no longer finds the school, so a failed logo read must not hide that.
-	out, err := s.schoolTolerant(ctx, a.GymID(), true)
+	// Saved. With a new link the old one no longer finds the school, so a failed logo read must not hide the
+	// save: the browser then loads the new address, which reads the logo again (this answer's logo is not used).
+	// Without a new link an error is fine: saving the same values again is harmless.
+	renamed := b.Slug != nil && *b.Slug != a.Gym.Slug
+	out, err := s.schoolTolerant(ctx, a.GymID(), renamed)
 	if err != nil {
 		return nil, err
 	}

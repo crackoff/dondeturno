@@ -49,7 +49,8 @@ func platformLogoDTO(l billing.LogoState) PlatformGymLogo {
 }
 
 // onePlatformGym converts one gym with its logo subscription state. The change is already saved when this
-// runs, so a failed logo read shows the gym without a logo instead of reporting the change as failed.
+// runs, so a failed logo read shows the gym without a logo instead of reporting the change as failed; the page
+// reloads the whole list right after (strict, so a wrong logo column is replaced or an error shown).
 func (s *Server) onePlatformGym(ctx context.Context, g platform.Gym) (PlatformGym, error) {
 	logo, err := s.billing().State(ctx, g.Gym.ID)
 	if err != nil {
@@ -65,11 +66,10 @@ func (s *Server) ListPlatformGyms(ctx context.Context, _ ListPlatformGymsRequest
 	if err != nil {
 		return nil, err
 	}
-	// The logo column is optional: if subscriptions cannot be read, list the gyms without it.
+	// Strict: a list showing every gym as "no logo" would mislead the paid/lapsed filters; an error can be retried.
 	subs, err := s.Q().ListAllGymSubscriptions(ctx)
 	if err != nil {
-		s.Logger.Error("load logo subscriptions", "err", err)
-		subs = nil
+		return nil, err
 	}
 	logos := billing.StatesByGym(subs, s.now())
 	out := ListPlatformGyms200JSONResponse{Gyms: make([]PlatformGym, 0, len(list))}

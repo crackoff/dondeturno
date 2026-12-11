@@ -407,6 +407,7 @@ interface LogoCardProps {
 function LogoCard({ school, refresh, slug, tz, mobile, confirming, confirm }: LogoCardProps): ReactElement {
   const { logo, gym } = school
   const config = useBillingConfig()
+  const qc = useQueryClient()
   const [opening, setOpening] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const upload = useUploadLogo(slug)
@@ -453,7 +454,11 @@ function LogoCard({ school, refresh, slug, tz, mobile, confirming, confirm }: Lo
       const [cfg, fresh] = await Promise.all([config.refetch({ throwOnError: true }), refresh()])
       if (slugRef.current !== started) return
       const settings = cfg.data
-      if (fresh?.logo.state === 'active') return // paid meanwhile: the card now shows it
+      if (fresh?.logo.state === 'active') {
+        // Paid meanwhile (another admin): the card now shows it; the sidebar reads the logo from `/me`.
+        void qc.invalidateQueries({ queryKey: meKey })
+        return
+      }
       if (!settings?.enabled || !fresh?.checkout) {
         toast(t('logo.payUnavailable'), { tone: 'danger' })
         return
