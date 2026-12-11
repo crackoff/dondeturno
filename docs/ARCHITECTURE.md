@@ -525,10 +525,11 @@ Decided 2026-12-08.
 
 ## 17. Payments — the school logo (Paddle)
 
-The only paid feature: a school can show its logo instead of the initials tile. USD 79 per year, the same price in
-Uruguay and Argentina, renewed every year. Paddle Billing is the merchant of record (it sells, charges, invoices and
-handles taxes and refunds); DondeTurno never sees card data. Refund policy: full refund within 14 days of each
-payment, issued in Paddle.
+The only paid feature: a school can show its logo instead of the initials tile. USD 79 per year before tax, the same
+price in every country, renewed every year; IVA is added on top ("USD 79 / año + IVA"): the Paddle price's tax mode is
+exclusive, so Paddle adds the tax at checkout. Paddle Billing is the merchant of record (it sells, charges, invoices
+and handles taxes and refunds); DondeTurno never sees card data. Refund policy: refund within 14 days of each payment,
+issued in Paddle.
 
 **Rule.** The logo shows while the gym has a subscription that is `active`, `trialing` or `past_due` (Paddle is
 retrying the charge), or `canceled` with `current_period_end` still in the future. Otherwise the initials show. The
@@ -564,7 +565,7 @@ the paid year ends ("visible hasta …").
 
 **Paddle settings.** One notification destination (`https://dondeturno.app/webhooks/paddle`) with the events above; an
 API key with `subscription.read`, `subscription.write` and `customer_portal_session.write`; a client-side token; the
-product "DondeTurno — Logo de la escuela" with one yearly USD 79 price; the default payment link above. The sandbox
+product "DondeTurno — Logo de la escuela" with one yearly USD 79 price (tax mode exclusive); the default payment link above. The sandbox
 uses the same setup with `DT_PADDLE_ENV=sandbox` (sandbox catalog: product `pro_01m9h75f9gpjp44ndbvxrkq76h`, price
 `pri_01m9h78mjt5r6kfers8ptxme2t`). Cloudflare must not challenge `POST /webhooks/paddle`.
 

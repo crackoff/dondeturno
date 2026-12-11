@@ -659,7 +659,7 @@ function LogoCard({ school, slug, tz, mobile, confirming, confirm }: LogoCardPro
                 <Strong>{t('logo.fact.cosmeticStrongMobile')}</Strong> {t('logo.fact.cosmeticMobile')}
               </Fact>
               <Fact>
-                <Strong>{t('logo.fact.supportStrongMobile')}</Strong> {t('logo.fact.refund')}
+                <Strong>{t('logo.fact.supportStrongMobile')}</Strong> <Strong>{t('logo.fact.refundMobile')}</Strong>
               </Fact>
               <Fact>{t('logo.fact.lapseMobile')}</Fact>
             </>
@@ -672,7 +672,7 @@ function LogoCard({ school, slug, tz, mobile, confirming, confirm }: LogoCardPro
                 <Strong>{t('logo.fact.supportStrong')}</Strong> {t('logo.fact.support')}
               </Fact>
               <Fact>
-                <Strong>{t('logo.fact.refund')}</Strong>
+                <Strong>{t('logo.fact.refundStrong')}</Strong> {t('logo.fact.refund')}
               </Fact>
               <Fact>{t('logo.fact.lapse')}</Fact>
             </>
