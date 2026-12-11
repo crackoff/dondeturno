@@ -1,7 +1,9 @@
+import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { useRequestLink } from '@/api/auth'
 import { isApiError } from '@/api/client'
 import { apiErrorText } from '@/api/errors'
+import { LegalLinks } from '@/app/LegalLinks'
 import type { CommonMessages } from '@/i18n/common.es'
 import type { StringKeys } from '@/i18n/core'
 import { useCommonT } from '@/i18n/common'
@@ -128,7 +130,12 @@ export function LoginPage(): ReactElement {
     )
   }
 
-  const footer = <PoweredBy label={t('app.poweredBy')} />
+  const legalAndBrand = (
+    <>
+      <LegalLinks lang={locale} />
+      <PoweredBy label={t('app.poweredBy')} />
+    </>
+  )
 
   if (sentTo) {
     return (
@@ -136,7 +143,7 @@ export function LoginPage(): ReactElement {
         live
         icon={<IconMessageCheck size={34} />}
         title={t('sent.title')}
-        footer={footer}
+        footer={<div className="flex flex-col gap-3">{legalAndBrand}</div>}
         actions={
           <>
             <Button
@@ -175,7 +182,20 @@ export function LoginPage(): ReactElement {
   const errorText = error ? ERROR_TEXT[error] : null
 
   return (
-    <AuthLayout footer={footer}>
+    <AuthLayout
+      footer={
+        <div className="flex flex-col gap-3">
+          <Link
+            to="/escuela"
+            className="mx-auto flex min-h-11 flex-col items-center justify-center gap-0.5 text-sm leading-[1.35] text-tx2 hover:text-tx"
+          >
+            {t('login.school.line1')}
+            <span className="font-semibold text-ac">{t('login.school.line2')}</span>
+          </Link>
+          {legalAndBrand}
+        </div>
+      }
+    >
       <div className="flex flex-col gap-7">
         <div className="flex flex-col items-center gap-4 text-center">
           <AppIcon size={76} label="DondeTurno" shadow />

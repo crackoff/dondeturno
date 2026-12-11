@@ -2,6 +2,7 @@
 // it keeps TanStack Router's route types from depending on themselves.
 import type { QueryClient } from '@tanstack/react-query'
 import { redirect } from '@tanstack/react-router'
+import { isApiError } from '@/api/client'
 import { meQueryOptions } from '@/api/me'
 import type { Me, Membership } from '@/api/types'
 import { findStaffMembership, homePath, rememberAfterLogin } from './session'
@@ -25,6 +26,24 @@ export async function redirectIfSignedIn(qc: QueryClient): Promise<void> {
     return
   }
   if (me) throw redirect({ href: homePath(me), replace: true })
+}
+
+/**
+ * `/`: students and signed-out visitors stay (the page shows the student calendar or the public page);
+ * staff and the platform owner go to their panel. Only a network error stops the page (offline PWA → retry screen);
+ * any other failure of `/me` still shows the public page.
+ */
+export async function redirectHomeToPanel(qc: QueryClient): Promise<void> {
+  let me: Me | null = null
+  try {
+    me = await qc.ensureQueryData(meQueryOptions)
+  } catch (err) {
+    if (isApiError(err, 'network')) throw err
+    return
+  }
+  if (!me) return
+  const target = homePath(me)
+  if (target !== '/') throw redirect({ href: target, replace: true })
 }
 
 /** `/admin/$slug`: needs an admin or teacher membership in that gym. A suspended gym still passes (the layout shows the suspended screen). */
