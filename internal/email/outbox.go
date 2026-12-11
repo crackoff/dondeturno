@@ -53,10 +53,14 @@ func Enqueue(ctx context.Context, q *store.Queries, m Message, now time.Time) er
 		return ErrDailyLimit
 	}
 	_, err = q.EnqueueEmail(ctx, store.EnqueueEmailParams{
-		ToEmail: m.To, Subject: m.Subject, TextBody: m.Text, HtmlBody: m.HTML, NextAttemptAt: now, CreatedAt: now,
+		ToEmail: m.To, Subject: m.Subject, TextBody: m.Text, HtmlBody: m.HTML, NextAttemptAt: now,
+		ExpiresAt: sql.NullTime{Time: m.ExpiresAt, Valid: !m.ExpiresAt.IsZero()}, CreatedAt: now,
 	})
 	return err
 }
+
+// errExpired is recorded for messages that expired before they could be sent (a sign-in link nobody can use).
+const errExpired = "expired before it could be sent"
 
 // Worker sends due outbox messages.
 type Worker struct {
@@ -106,6 +110,13 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	qs := store.New(w.DB)
 	for _, r := range rows {
 		attempts := int(r.Attempts) + 1
+		if r.ExpiresAt.Valid && !now.Before(r.ExpiresAt.Time) {
+			if err := qs.MarkEmailFailed(ctx, store.MarkEmailFailedParams{Error: nullStr(errExpired), ID: r.ID}); err != nil {
+				return len(rows), err
+			}
+			w.Logger.Warn("email expired before sending", "outbox_id", r.ID, "attempt", attempts)
+			continue
+		}
 		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		id, sendErr := w.Sender.Send(sendCtx, Message{
 			To: r.ToEmail, Subject: r.Subject, Text: r.TextBody, HTML: r.HtmlBody, IdempotencyKey: fmt.Sprintf("email-%d", r.ID),
@@ -118,6 +129,10 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 				SentAt: sql.NullTime{Time: done, Valid: true}, ProviderMsgID: sql.NullString{String: id, Valid: id != ""}, ID: r.ID,
 			})
 			w.Logger.Info("email sent", "outbox_id", r.ID, "attempt", attempts, "provider_id", id)
+		case r.ExpiresAt.Valid && !done.Add(Backoff(attempts)).Before(r.ExpiresAt.Time):
+			// The next try would come after the link expired: stop here, the person asks for a new link.
+			err = qs.MarkEmailFailed(ctx, store.MarkEmailFailedParams{Error: nullStr(errExpired + ": " + sendErr.Error()), ID: r.ID})
+			w.Logger.Warn("email given up: expires before the next try", "outbox_id", r.ID, "attempt", attempts, "err", sendErr)
 		case IsPermanent(sendErr) || attempts >= MaxAttempts:
 			err = qs.MarkEmailFailed(ctx, store.MarkEmailFailedParams{Error: nullStr(sendErr.Error()), ID: r.ID})
 			w.Logger.Error("email failed", "outbox_id", r.ID, "attempt", attempts, "err", sendErr)

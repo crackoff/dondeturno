@@ -1,7 +1,7 @@
 -- Email outbox (internal/email), built like sms_outbox.
 
 -- name: EnqueueEmail :execlastid
-INSERT INTO email_outbox (to_email, subject, text_body, html_body, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO email_outbox (to_email, subject, text_body, html_body, next_attempt_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?);
 
 -- name: CountRecentEmailForAddress :one
 -- Messages queued or sent to an address since a time (failed ones never reached it). Daily cap.

@@ -231,7 +231,7 @@ func TestGoogleSignIn(t *testing.T) {
 	}
 
 	res := googleSignIn(t, env, f, "good-code", false)
-	if res.Status != 303 || res.Header.Get("Location") != "/" {
+	if res.Status != 303 || res.Header.Get("Location") != "/escuela" {
 		t.Fatalf("callback %d %q", res.Status, res.Header.Get("Location"))
 	}
 	if c := res.Cookie("dt_oauth"); c == nil || c.MaxAge >= 0 {
@@ -254,7 +254,7 @@ func TestGoogleSignIn(t *testing.T) {
 	// Second sign-in finds the identity even after the Google address changed.
 	f.claims.Store(map[string]any{"email": "valentina@escuela-test.uy"})
 	res = googleSignIn(t, env, f, "good-code", false)
-	if res.Status != 303 || res.Header.Get("Location") != "/" {
+	if res.Status != 303 || res.Header.Get("Location") != "/escuela" {
 		t.Fatalf("second callback %d %q", res.Status, res.Header.Get("Location"))
 	}
 	env.Do("GET", "/api/v1/me", nil, res.Cookie(auth.CookieName).Value).Expect(t, 200).JSON(t, &me)
@@ -300,7 +300,7 @@ func TestGoogleNewUserAndPhoneUserUntouched(t *testing.T) {
 	addr := newEmail()
 	f.claims.Store(map[string]any{"sub": "3001-" + addr, "email": strings.ToUpper(addr), "email_verified": "true"})
 	res := googleSignIn(t, env, f, "good-code", false)
-	if res.Status != 303 || res.Header.Get("Location") != "/" {
+	if res.Status != 303 || res.Header.Get("Location") != "/escuela" {
 		t.Fatalf("callback %d %q", res.Status, res.Header.Get("Location"))
 	}
 	u, err := store.New(env.DB).GetUserByEmail(context.Background(), addr)
@@ -311,4 +311,62 @@ func TestGoogleNewUserAndPhoneUserUntouched(t *testing.T) {
 	if err != nil || name.String != "Valentina Ruiz" {
 		t.Fatalf("identity name %+v (err %v)", name, err)
 	}
+}
+
+// verifiedEmailUser signs in once with the email link and returns the user id.
+func verifiedEmailUser(t *testing.T, env *apitest.Env, addr string) uint64 {
+	t.Helper()
+	env.Do("POST", "/api/v1/auth/email-link", map[string]any{"email": addr}, "").Expect(t, 204)
+	code, _ := lastEmailCode(t, env, addr)
+	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": code}, "").Expect(t, 200)
+	u, err := store.New(env.DB).GetUserByEmail(context.Background(), addr)
+	if err != nil || !u.EmailVerifiedAt.Valid {
+		t.Fatalf("user %+v (err %v)", u, err)
+	}
+	return u.ID
+}
+
+// A new Google identity joins an existing account by email only when Google owns the mailbox (Gmail or a
+// Workspace domain): another address on a Google account may have changed hands since it was verified.
+func TestGoogleLinkNeedsMailboxOwner(t *testing.T) {
+	t.Parallel()
+	env := apitest.New(t, sharedDB)
+	f := &fakeGoogle{t: t}
+	ts := httptest.NewServer(f)
+	defer ts.Close()
+	env.Auth.OAuth = map[string]auth.OAuthProvider{
+		"google": &auth.Google{ClientID: "cid", ClientSecret: "csecret", AuthEndpoint: "https://accounts.example/auth", TokenEndpoint: ts.URL},
+	}
+	signedInAs := func(res *apitest.Response, want uint64) {
+		t.Helper()
+		if res.Status != 303 || res.Header.Get("Location") != "/escuela" || res.Cookie(auth.CookieName) == nil {
+			t.Fatalf("callback %d %q", res.Status, res.Header.Get("Location"))
+		}
+		var me api.Me
+		env.Do("GET", "/api/v1/me", nil, res.Cookie(auth.CookieName).Value).Expect(t, 200).JSON(t, &me)
+		if me.User.Id != int64(want) {
+			t.Fatalf("signed in as %d, want %d", me.User.Id, want)
+		}
+	}
+
+	addr := newEmail()
+	id := verifiedEmailUser(t, env, addr)
+	f.claims.Store(map[string]any{"sub": "4001-" + addr, "email": addr})
+	res := googleSignIn(t, env, f, "good-code", false)
+	if res.Status != 303 || res.Header.Get("Location") != "/escuela?error=oauth_email" || res.Cookie(auth.CookieName) != nil {
+		t.Fatalf("custom domain without hd: %d %q", res.Status, res.Header.Get("Location"))
+	}
+	if _, err := store.New(env.DB).GetIdentity(context.Background(), store.GetIdentityParams{Provider: "google", ProviderUserID: "4001-" + addr}); err == nil {
+		t.Fatal("identity linked without mailbox proof")
+	}
+
+	// Workspace account of that domain: linked.
+	f.claims.Store(map[string]any{"sub": "4002-" + addr, "email": addr, "hd": "escuela-test.uy"})
+	signedInAs(googleSignIn(t, env, f, "good-code", false), id)
+
+	// Gmail: linked.
+	gmail := fmt.Sprintf("profe%d@gmail.com", emailSeq.Add(1))
+	gid := verifiedEmailUser(t, env, gmail)
+	f.claims.Store(map[string]any{"sub": "4003-" + gmail, "email": gmail})
+	signedInAs(googleSignIn(t, env, f, "good-code", false), gid)
 }

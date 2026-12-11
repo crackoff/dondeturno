@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { setLocalLocale } from '@/i18n/locale'
 import { API_BASE, api } from './client'
@@ -33,8 +33,9 @@ export const authOptionsQuery = queryOptions({
   staleTime: 60 * 60_000,
 })
 
-export function useAuthOptions(): AuthOptions | undefined {
-  return useQuery(authOptionsQuery).data
+/** The options query itself: callers wait for success before sending a form (a null site key only counts then). */
+export function useAuthOptions(): UseQueryResult<AuthOptions> {
+  return useQuery(authOptionsQuery)
 }
 
 export function useRequestEmailLink(): UseMutationResult<void, Error, EmailLinkRequest> {

@@ -1,5 +1,5 @@
 // /escuela — school staff sign-in: Google or an email link (SchoolSignIn, SchoolSignInSent, SchoolSignInExpired).
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useSearch } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { useAuthOptions, useRequestEmailLink } from '@/api/auth'
 import { LegalLinks } from '@/app/LegalLinks'
@@ -17,7 +17,7 @@ import { Turnstile } from './Turnstile'
 const RESEND_SECONDS = 60
 
 
-type SignInError = 'empty' | 'invalid' | 'captcha' | 'rateLimited' | 'network' | 'other' | 'oauth' | 'oauthUnverified'
+type SignInError = 'empty' | 'invalid' | 'captcha' | 'rateLimited' | 'network' | 'other' | 'oauth' | 'oauthUnverified' | 'oauthEmail'
 
 const ERROR_TEXT: Record<SignInError, readonly [StringKeys<SchoolMessages>, StringKeys<SchoolMessages>]> = {
   empty: ['signIn.err.empty.title', 'signIn.err.empty.text'],
@@ -28,6 +28,7 @@ const ERROR_TEXT: Record<SignInError, readonly [StringKeys<SchoolMessages>, Stri
   other: ['signIn.err.other.title', 'signIn.err.other.text'],
   oauth: ['signIn.err.oauth.title', 'signIn.err.oauth.text'],
   oauthUnverified: ['signIn.err.oauthUnverified.title', 'signIn.err.oauthUnverified.text'],
+  oauthEmail: ['signIn.err.oauthEmail.title', 'signIn.err.oauthEmail.text'],
 }
 
 function toSignInError(err: unknown): SignInError {
@@ -49,6 +50,7 @@ function toSignInError(err: unknown): SignInError {
 
 function oauthError(code: string | undefined): SignInError | null {
   if (code === 'oauth_unverified') return 'oauthUnverified'
+  if (code === 'oauth_email') return 'oauthEmail'
   if (code === 'rate_limited') return 'rateLimited'
   if (code) return 'oauth'
   return null
@@ -116,8 +118,8 @@ function StepMessage({ tone, icon, title, children, role }: { tone: 'accent' | '
 export function SchoolSignInPage(): ReactElement {
   useDocumentLang('es')
   const search = useSearch({ strict: false }) as SchoolSignInSearch
-  const navigate = useNavigate()
-  const options = useAuthOptions()
+  const optionsQuery = useAuthOptions()
+  const options = optionsQuery.data
   const request = useRequestEmailLink()
   const input = useRef<HTMLInputElement>(null)
 
@@ -130,10 +132,8 @@ export function SchoolSignInPage(): ReactElement {
   const [resendAt, setResendAt] = useState(0)
   const secondsLeft = Math.min(RESEND_SECONDS, useSecondsLeft(resendAt))
 
-  // The error and link flags are read once; drop them from the address so a reload starts clean.
-  useEffect(() => {
-    if (search.error || search.link) void navigate({ to: '/escuela', search: {}, replace: true })
-  }, [search.error, search.link, navigate])
+  // The error and link flags stay in the address: the route guard lets the page show while they are there
+  // (without them it sends signed-in staff on, which would hide "Este link ya no sirve" and Google errors).
 
   const siteKey = options?.turnstile_site_key ?? null
   const showGoogle = options === undefined || options.providers.includes('google')
@@ -164,6 +164,14 @@ export function SchoolSignInPage(): ReactElement {
     if (!looksLikeEmail(v)) {
       setError('invalid')
       input.current?.focus()
+      return
+    }
+    // Until the options load, the page cannot know whether a captcha token is needed.
+    if (!optionsQuery.isSuccess) {
+      if (optionsQuery.isError) {
+        setError('network')
+        void optionsQuery.refetch()
+      }
       return
     }
     if (siteKey && !token) {

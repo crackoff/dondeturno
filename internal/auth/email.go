@@ -76,6 +76,8 @@ func (s *Service) RequestEmailLink(ctx context.Context, raw, captcha, ip string)
 		if err != nil {
 			return err
 		}
-		return email.Enqueue(ctx, q, email.SignIn(addr, s.Link(code), s.Config.PublicURL), now)
+		m := email.SignIn(addr, s.EmailLink(code), s.Config.PublicURL)
+		m.ExpiresAt = now.Add(LoginTTL)
+		return email.Enqueue(ctx, q, m, now)
 	})
 }

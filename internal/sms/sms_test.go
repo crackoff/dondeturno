@@ -2,6 +2,7 @@ package sms_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -265,5 +266,35 @@ func TestInviteGymDailyCap(t *testing.T) {
 	}
 	if err := sms.EnqueueInvite(ctx, q, g.ID, phone(999), "invite", now.Add(24*time.Hour+time.Second)); err != nil {
 		t.Fatalf("after window: %v", err)
+	}
+}
+
+// Invites queued past the cap (concurrent requests both passed the count) are dropped by the worker.
+func TestInviteGymCapAtSend(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	q := store.New(db)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	g := testdb.Gym(t, db, "cap-send", "Cap Send")
+	gymID := sql.NullInt64{Int64: int64(g.ID), Valid: true}
+	extra := 3
+	for i := range sms.MaxInvitesPerGymPerDay + extra {
+		if _, err := q.EnqueueSMS(ctx, store.EnqueueSMSParams{
+			GymID: gymID, PhoneE164: fmt.Sprintf("+59899%06d", 600000+i), Body: "invite", NextAttemptAt: now, CreatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &fakeSender{}
+	w := &sms.Worker{DB: db, Sender: f, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Batch: 500, Now: func() time.Time { return now }}
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.sent) != sms.MaxInvitesPerGymPerDay {
+		t.Fatalf("sent %d, want %d", len(f.sent), sms.MaxInvitesPerGymPerDay)
+	}
+	n, err := q.CountRecentInvitesForGym(ctx, store.CountRecentInvitesForGymParams{GymID: gymID, Since: now.Add(-time.Hour)})
+	if err != nil || n != int64(sms.MaxInvitesPerGymPerDay) {
+		t.Fatalf("not failed: %d (err %v)", n, err)
 	}
 }

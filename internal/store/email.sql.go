@@ -12,7 +12,7 @@ import (
 )
 
 const claimDueEmail = `-- name: ClaimDueEmail :many
-SELECT id, to_email, subject, text_body, html_body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at FROM email_outbox
+SELECT id, to_email, subject, text_body, html_body, status, attempts, next_attempt_at, expires_at, provider_msg_id, error, created_at, sent_at FROM email_outbox
 WHERE status = 'pending' AND next_attempt_at <= ?
 ORDER BY id
 LIMIT ?
@@ -42,6 +42,7 @@ func (q *Queries) ClaimDueEmail(ctx context.Context, arg ClaimDueEmailParams) ([
 			&i.Status,
 			&i.Attempts,
 			&i.NextAttemptAt,
+			&i.ExpiresAt,
 			&i.ProviderMsgID,
 			&i.Error,
 			&i.CreatedAt,
@@ -80,7 +81,7 @@ func (q *Queries) CountRecentEmailForAddress(ctx context.Context, arg CountRecen
 
 const enqueueEmail = `-- name: EnqueueEmail :execlastid
 
-INSERT INTO email_outbox (to_email, subject, text_body, html_body, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO email_outbox (to_email, subject, text_body, html_body, next_attempt_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 `
 
 type EnqueueEmailParams struct {
@@ -89,6 +90,7 @@ type EnqueueEmailParams struct {
 	TextBody      string
 	HtmlBody      string
 	NextAttemptAt time.Time
+	ExpiresAt     sql.NullTime
 	CreatedAt     time.Time
 }
 
@@ -100,6 +102,7 @@ func (q *Queries) EnqueueEmail(ctx context.Context, arg EnqueueEmailParams) (int
 		arg.TextBody,
 		arg.HtmlBody,
 		arg.NextAttemptAt,
+		arg.ExpiresAt,
 		arg.CreatedAt,
 	)
 	if err != nil {
@@ -109,7 +112,7 @@ func (q *Queries) EnqueueEmail(ctx context.Context, arg EnqueueEmailParams) (int
 }
 
 const getEmail = `-- name: GetEmail :one
-SELECT id, to_email, subject, text_body, html_body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at FROM email_outbox WHERE id = ?
+SELECT id, to_email, subject, text_body, html_body, status, attempts, next_attempt_at, expires_at, provider_msg_id, error, created_at, sent_at FROM email_outbox WHERE id = ?
 `
 
 func (q *Queries) GetEmail(ctx context.Context, id uint64) (EmailOutbox, error) {
@@ -124,6 +127,7 @@ func (q *Queries) GetEmail(ctx context.Context, id uint64) (EmailOutbox, error) 
 		&i.Status,
 		&i.Attempts,
 		&i.NextAttemptAt,
+		&i.ExpiresAt,
 		&i.ProviderMsgID,
 		&i.Error,
 		&i.CreatedAt,
@@ -148,7 +152,7 @@ func (q *Queries) LeaseEmail(ctx context.Context, arg LeaseEmailParams) error {
 }
 
 const listEmailForAddress = `-- name: ListEmailForAddress :many
-SELECT id, to_email, subject, text_body, html_body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at FROM email_outbox WHERE to_email = ? ORDER BY id
+SELECT id, to_email, subject, text_body, html_body, status, attempts, next_attempt_at, expires_at, provider_msg_id, error, created_at, sent_at FROM email_outbox WHERE to_email = ? ORDER BY id
 `
 
 func (q *Queries) ListEmailForAddress(ctx context.Context, toEmail string) ([]EmailOutbox, error) {
@@ -169,6 +173,7 @@ func (q *Queries) ListEmailForAddress(ctx context.Context, toEmail string) ([]Em
 			&i.Status,
 			&i.Attempts,
 			&i.NextAttemptAt,
+			&i.ExpiresAt,
 			&i.ProviderMsgID,
 			&i.Error,
 			&i.CreatedAt,

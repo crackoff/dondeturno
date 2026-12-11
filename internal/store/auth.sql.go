@@ -177,17 +177,19 @@ func (q *Queries) MarkLoginTokenUsed(ctx context.Context, arg MarkLoginTokenUsed
 
 const revokeUnusedInvites = `-- name: RevokeUnusedInvites :exec
 UPDATE login_tokens SET revoked_at = ?
-WHERE user_id = ? AND purpose = 'invite' AND used_at IS NULL AND revoked_at IS NULL
+WHERE user_id = ? AND gym_id = ? AND purpose = 'invite' AND used_at IS NULL AND revoked_at IS NULL
 `
 
 type RevokeUnusedInvitesParams struct {
 	Now    sql.NullTime
 	UserID uint64
+	GymID  sql.NullInt64
 }
 
-// "Reenviar link": older unused invite links of the user stop working.
+// "Reenviar link": older unused invite links of the user from the same gym stop working (another gym's invite
+// to the same person stays valid).
 func (q *Queries) RevokeUnusedInvites(ctx context.Context, arg RevokeUnusedInvitesParams) error {
-	_, err := q.db.ExecContext(ctx, revokeUnusedInvites, arg.Now, arg.UserID)
+	_, err := q.db.ExecContext(ctx, revokeUnusedInvites, arg.Now, arg.UserID, arg.GymID)
 	return err
 }
 

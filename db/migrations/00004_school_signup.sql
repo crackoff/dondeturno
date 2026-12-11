@@ -6,7 +6,7 @@
 -- +goose Up
 ALTER TABLE users
   MODIFY phone_e164 VARCHAR(16) NULL,
-  ADD COLUMN email VARCHAR(254) NULL AFTER phone_e164,
+  ADD COLUMN email VARCHAR(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL AFTER phone_e164,
   ADD COLUMN email_verified_at DATETIME(3) NULL AFTER email,
   ADD UNIQUE KEY uq_users_email (email);
 
@@ -58,6 +58,7 @@ ALTER TABLE sms_outbox
   ADD KEY ix_sms_outbox_gym_created (gym_id, created_at),
   ADD CONSTRAINT fk_sms_outbox_gym FOREIGN KEY (gym_id) REFERENCES gyms (id) ON DELETE SET NULL;
 
+-- expires_at: when the message is useless (a sign-in link's expiry); the worker never sends or retries past it.
 CREATE TABLE email_outbox (
   id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   to_email         VARCHAR(254) NOT NULL,
@@ -67,6 +68,7 @@ CREATE TABLE email_outbox (
   status           ENUM('pending','sent','failed') NOT NULL DEFAULT 'pending',
   attempts         TINYINT UNSIGNED NOT NULL DEFAULT 0,
   next_attempt_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  expires_at       DATETIME(3)  NULL,
   provider_msg_id  VARCHAR(100) NULL,
   error            VARCHAR(500) NULL,
   created_at       DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { schoolEs } from '@/i18n/school.es'
-import { isSignupCountry, looksLikeEmail, SIGNUP_TIMEZONES, slugify } from './lib'
+import { isSignupCountry, looksLikeEmail, SIGNUP_TIMEZONES, slugify, slugifyTyping } from './lib'
 import { validateSchoolSignInSearch } from './search'
 
 describe('school registration helpers', () => {
@@ -9,6 +9,14 @@ describe('school registration helpers', () => {
     expect(slugify('  Ñandú & Cía. ')).toBe('nandu-cia')
     expect(slugify('Fuerza Box')).toBe('fuerza-box')
     expect(slugify('a'.repeat(70))).toHaveLength(50)
+  })
+
+  it('keeps the dash being typed in the link, and drops it when finished', () => {
+    expect(slugifyTyping('club-')).toBe('club-')
+    expect(slugifyTyping('club ')).toBe('club-')
+    expect(slugifyTyping('club-sur')).toBe('club-sur')
+    expect(slugifyTyping('-Club')).toBe('club')
+    expect(slugify(slugifyTyping('club-'))).toBe('club')
   })
 
   it('checks emails like the sign-in board', () => {

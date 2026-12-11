@@ -155,7 +155,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail(res, 400, 'email_invalid')
       const user = users[3]
       if (user) user.email = email
-      console.log(`\n[mock email] to ${email}: http://localhost:5173/l/EMAIL001\n`)
+      console.log(`\n[mock email] to ${email}: http://localhost:5173/l/EMAIL001?via=email\n`)
       return send(res, 204)
     }
     case 'GET /signup/slug': {

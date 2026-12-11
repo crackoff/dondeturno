@@ -1,6 +1,7 @@
 // Cloudflare Turnstile without an npm package: the script is loaded on demand from Cloudflare (allowed by the
 // server's CSP when DT_TURNSTILE_SITE_KEY is set) and the widget is rendered explicitly.
-import { useEffect, useRef, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { schoolT as t } from '@/i18n/school'
 
 interface TurnstileOptions {
   sitekey: string
@@ -58,6 +59,9 @@ export interface TurnstileProps {
 export function Turnstile({ siteKey, onToken, resetKey = 0, appearance = 'always', className }: TurnstileProps): ReactElement {
   const box = useRef<HTMLDivElement>(null)
   const onTokenRef = useRef(onToken)
+  // The script did not load (offline, blocked): "Reintentar" loads it again; no token until then.
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     onTokenRef.current = onToken
   })
@@ -79,12 +83,34 @@ export function Turnstile({ siteKey, onToken, resetKey = 0, appearance = 'always
           appearance,
         })
       })
-      .catch(() => onTokenRef.current(''))
+      .catch(() => {
+        onTokenRef.current('')
+        if (!cancelled) setFailed(true)
+      })
     return () => {
       cancelled = true
       if (id && window.turnstile) window.turnstile.remove(id)
     }
-  }, [siteKey, resetKey, appearance])
+  }, [siteKey, resetKey, appearance, attempt])
 
-  return <div ref={box} className={className} />
+  return (
+    <>
+      <div ref={box} className={className} />
+      {failed && (
+        <div role="alert" className="flex items-center justify-center gap-2 text-[13px] text-dng">
+          {t('captcha.loadError')}
+          <button
+            type="button"
+            className="h-9 rounded-[10px] border border-bd bg-sf px-3 text-[13px] font-semibold text-tx"
+            onClick={() => {
+              setFailed(false)
+              setAttempt((n) => n + 1)
+            }}
+          >
+            {t('captcha.retry')}
+          </button>
+        </div>
+      )}
+    </>
+  )
 }

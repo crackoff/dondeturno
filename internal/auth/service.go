@@ -87,6 +87,10 @@ func ParsePhone(country, typed string) (string, error) {
 // Link builds the SMS short link for a code.
 func (s *Service) Link(code string) string { return s.Config.LinkBase() + "/l/" + code }
 
+// EmailLink is the link in sign-in emails: the same page, marked so it can still offer the school sign-in after
+// the token is gone (expired links are deleted by the cleanup job).
+func (s *Service) EmailLink(code string) string { return s.Link(code) + "?via=email" }
+
 // RequestLink sends a login link to a known phone (POST /auth/request-link).
 func (s *Service) RequestLink(ctx context.Context, country, typed, locale, ip string) error {
 	if !s.Limiter.Allow("request-link:ip:"+ip, LimitRequestPerIP.N, LimitRequestPerIP.Window) {
@@ -146,12 +150,14 @@ type Invite struct {
 	Role string
 }
 
-// IssueInvite creates an invite token (7 days), revokes older unused invites of the user and queues the
+// IssueInvite creates an invite token (7 days), revokes older unused invites of the user from this gym and queues the
 // Spanish invite SMS. Call it inside the transaction that creates or changes the membership (phase 2:
 // students, staff, platform first admin, "Reenviar link"). Returns the link (useful in tests).
 func (s *Service) IssueInvite(ctx context.Context, q *store.Queries, inv Invite) (string, error) {
 	now := s.now()
-	if err := q.RevokeUnusedInvites(ctx, store.RevokeUnusedInvitesParams{Now: sql.NullTime{Time: now, Valid: true}, UserID: inv.UserID}); err != nil {
+	if err := q.RevokeUnusedInvites(ctx, store.RevokeUnusedInvitesParams{
+		Now: sql.NullTime{Time: now, Valid: true}, UserID: inv.UserID, GymID: sql.NullInt64{Int64: int64(inv.GymID), Valid: true},
+	}); err != nil {
 		return "", err
 	}
 	code, err := createToken(ctx, q, inv.UserID, inv.GymID, store.LoginTokensPurposeInvite, now.Add(InviteTTL))

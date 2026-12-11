@@ -267,6 +267,34 @@ func TestInviteFlowAndResendRevokes(t *testing.T) {
 	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": third}, "").ExpectError(t, 410, "link_expired")
 }
 
+// An invite from one gym does not revoke a still-unused invite another gym sent to the same person.
+func TestInviteRevokesOnlySameGym(t *testing.T) {
+	t.Parallel()
+	env := apitest.New(t, sharedDB)
+	_, e164 := newPhone()
+	a, b := newGym(t, env), newGym(t, env)
+	u := testdb.User(t, env.DB, e164)
+	testdb.Member(t, env.DB, a.ID, u.ID, store.MembershipsRoleStudent, "Bruno Díaz")
+	testdb.Member(t, env.DB, b.ID, u.ID, store.MembershipsRoleStudent, "Bruno Díaz")
+	ctx := context.Background()
+	issue := func(g store.Gym) string {
+		t.Helper()
+		var link string
+		err := database.InTx(ctx, env.DB, func(_ *sql.Tx, q *store.Queries) error {
+			var err error
+			link, err = env.Auth.IssueInvite(ctx, q, auth.Invite{UserID: u.ID, Phone: e164, GymID: g.ID, GymName: g.Name, Role: "student"})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return linkRe.FindStringSubmatch(link)[1]
+	}
+	fromA := issue(a)
+	issue(b)
+	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": fromA}, "").Expect(t, 200)
+}
+
 // Invites and resends for different people at the same time (admins adding students, "Reenviar link") must
 // not deadlock each other: each revokes the user's unused invites and inserts a token and an SMS.
 func TestConcurrentInvites(t *testing.T) {

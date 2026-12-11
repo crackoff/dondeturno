@@ -35,6 +35,9 @@ type Identity struct {
 	Subject       string // the provider's stable user id
 	Email         string
 	EmailVerified bool
+	// Authoritative: the provider owns the mailbox (Gmail, or a Workspace domain), so a verified email proves
+	// control now, not only at some past verification. Needed to link to an existing account by email.
+	Authoritative bool
 	Name          string
 }
 
@@ -52,8 +55,10 @@ type OAuthProvider interface {
 const (
 	OAuthStateTTL   = 10 * time.Minute
 	oauthCookieName = "dt_oauth"
-	// Where the SPA shows school sign-in; errors come back as ?error=oauth | oauth_unverified.
+	// Where the SPA shows school sign-in; errors come back as ?error=oauth | oauth_unverified | oauth_email.
+	// A successful sign-in lands there too: the page sends signed-in staff on (remembered page or start page).
 	oauthFailPath = "/escuela"
+	oauthDonePath = "/escuela"
 )
 
 // LimitOAuthPerIP limits OAuth callbacks (each one costs a call to the provider).
@@ -61,6 +66,10 @@ var LimitOAuthPerIP = Limit{20, 10 * time.Minute}
 
 // ErrOAuthUnverified is returned when the provider's email is missing or not verified.
 var ErrOAuthUnverified = apperr.Forbidden("oauth_unverified", "the provider did not verify this email")
+
+// ErrOAuthEmailTaken is returned when the email belongs to an existing account and the provider does not own the
+// mailbox (a non-Gmail, non-Workspace address): the person signs in with the email link instead.
+var ErrOAuthEmailTaken = apperr.Conflict("oauth_email", "this email already has an account; sign in with the email link")
 
 // OAuthProviders lists the configured provider names, sorted.
 func (s *Service) OAuthProviders() []string {
@@ -224,6 +233,10 @@ func (s *Service) OAuthCallback(base string, log *slog.Logger) http.Handler {
 			fail("oauth_unverified")
 			return
 		}
+		if errors.Is(err, ErrOAuthEmailTaken) {
+			fail("oauth_email")
+			return
+		}
 		if err != nil {
 			log.Error("oauth sign-in failed", "provider", p.Name(), "err", err)
 			fail("oauth")
@@ -235,12 +248,14 @@ func (s *Service) OAuthCallback(base string, log *slog.Logger) http.Handler {
 			}
 		}
 		http.SetCookie(w, s.Cookie(res.SessionToken, res.ExpiresAt))
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, oauthDonePath, http.StatusSeeOther)
 	})
 }
 
 // SignInWithIdentity signs in the person a provider identified (verified emails only). The identity is linked to
-// the user with that email, or to a new one; the dt_session is created as by Redeem.
+// the user with that email, or to a new one; the dt_session is created as by Redeem. A new identity joins an
+// existing account by email only when the provider owns the mailbox (Identity.Authoritative), or when that account
+// is just an unopened email-link request (no phone, email never verified); otherwise ErrOAuthEmailTaken.
 func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, userAgent string) (*Redeemed, error) {
 	if !id.EmailVerified || id.Email == "" || id.Subject == "" || id.Provider == "" {
 		return nil, ErrOAuthUnverified
@@ -270,6 +285,9 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, userAgent
 			u, err := q.GetUserByEmail(ctx, addr)
 			switch {
 			case err == nil:
+				if !id.Authoritative && (u.PhoneE164.Valid || u.EmailVerifiedAt.Valid || u.IsPlatformOwner) {
+					return ErrOAuthEmailTaken
+				}
 				userID = u.ID
 			case errors.Is(err, sql.ErrNoRows):
 				nid, err := q.UpsertUserByEmail(ctx, addr)

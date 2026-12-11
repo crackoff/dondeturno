@@ -721,6 +721,7 @@ type EmailOutbox struct {
 	Status        EmailOutboxStatus
 	Attempts      uint8
 	NextAttemptAt time.Time
+	ExpiresAt     sql.NullTime
 	ProviderMsgID sql.NullString
 	Error         sql.NullString
 	CreatedAt     time.Time

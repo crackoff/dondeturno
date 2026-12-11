@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 )
 
 // Message is one email.
@@ -17,6 +18,9 @@ type Message struct {
 	HTML    string
 	// IdempotencyKey makes a retried send not deliver twice (the worker sets "email-<outbox id>").
 	IdempotencyKey string
+	// ExpiresAt (optional) is when the message stops being useful, e.g. the sign-in link's expiry: the outbox
+	// worker does not send or retry it after that.
+	ExpiresAt time.Time
 }
 
 // Sender delivers one email. It returns the provider's message id.

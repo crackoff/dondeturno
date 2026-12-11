@@ -145,6 +145,22 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 			w.Logger.Warn("sms dropped: daily limit", "outbox_id", r.ID, "phone", maskPhone(r.PhoneE164))
 			continue
 		}
+		// Same for the school's invite cap: EnqueueInvite counts without a lock, concurrent invites can pass it.
+		if r.GymID.Valid {
+			gymSent, err := qs.CountSentInvitesForGym(ctx, store.CountSentInvitesForGymParams{
+				GymID: r.GymID, Since: sql.NullTime{Time: w.now().Add(-day), Valid: true},
+			})
+			if err != nil {
+				return len(rows), err
+			}
+			if gymSent >= MaxInvitesPerGymPerDay {
+				if err := qs.MarkSMSFailed(ctx, store.MarkSMSFailedParams{Error: nullStr("daily invite limit per school reached"), ID: r.ID}); err != nil {
+					return len(rows), err
+				}
+				w.Logger.Warn("sms dropped: school invite limit", "outbox_id", r.ID, "gym_id", r.GymID.Int64)
+				continue
+			}
+		}
 		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		id, sendErr := w.Sender.Send(sendCtx, r.PhoneE164, r.Body)
 		cancel()

@@ -30,6 +30,20 @@ export function slugify(v: string): string {
     .replace(/-+$/g, '')
 }
 
+/**
+ * slugify while the person types the link: a dash at the end stays ("club-" on the way to "club-sur").
+ * The finished value goes through slugify (on blur and on submit).
+ */
+export function slugifyTyping(v: string): string {
+  return v
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, 50)
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 /** A complete address like nombre@tuescuela.com (the server checks it again). */

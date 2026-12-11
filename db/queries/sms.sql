@@ -12,6 +12,12 @@ WHERE gym_id = sqlc.arg(gym_id) AND created_at > sqlc.arg(since) AND status <> '
 SELECT COUNT(*) FROM sms_outbox
 WHERE phone_e164 = sqlc.arg(phone_e164) AND created_at > sqlc.arg(since) AND status <> 'failed';
 
+-- name: CountSentInvitesForGym :one
+-- Invite SMS a gym got delivered since a time. Daily cap per school, checked again right before sending (the
+-- single worker makes it exact even when invites were queued concurrently).
+SELECT COUNT(*) FROM sms_outbox
+WHERE gym_id = sqlc.arg(gym_id) AND status = 'sent' AND sent_at > sqlc.arg(since);
+
 -- name: CountSentSMSForPhone :one
 -- Messages delivered to a phone since a time. Daily cap, checked again right before sending.
 SELECT COUNT(*) FROM sms_outbox

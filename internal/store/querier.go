@@ -28,6 +28,9 @@ type Querier interface {
 	CountRecentInvitesForGym(ctx context.Context, arg CountRecentInvitesForGymParams) (int64, error)
 	// Messages queued or sent to a phone since a time (failed ones never reached it). Daily cap.
 	CountRecentSMSForPhone(ctx context.Context, arg CountRecentSMSForPhoneParams) (int64, error)
+	// Invite SMS a gym got delivered since a time. Daily cap per school, checked again right before sending (the
+	// single worker makes it exact even when invites were queued concurrently).
+	CountSentInvitesForGym(ctx context.Context, arg CountSentInvitesForGymParams) (int64, error)
 	// Messages delivered to a phone since a time. Daily cap, checked again right before sending.
 	CountSentSMSForPhone(ctx context.Context, arg CountSentSMSForPhoneParams) (int64, error)
 	// Any status: a session with booking history is cancelled instead of deleted.
@@ -188,7 +191,8 @@ type Querier interface {
 	// Platform owner: all gyms (internal/platform).
 	PlatformListGyms(ctx context.Context) ([]PlatformListGymsRow, error)
 	PlatformUpdateGym(ctx context.Context, arg PlatformUpdateGymParams) error
-	// "Reenviar link": older unused invite links of the user stop working.
+	// "Reenviar link": older unused invite links of the user from the same gym stop working (another gym's invite
+	// to the same person stays valid).
 	RevokeUnusedInvites(ctx context.Context, arg RevokeUnusedInvitesParams) error
 	SetGymStatus(ctx context.Context, arg SetGymStatusParams) error
 	SetMembershipFullName(ctx context.Context, arg SetMembershipFullNameParams) error

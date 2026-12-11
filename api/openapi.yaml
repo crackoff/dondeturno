@@ -938,6 +938,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /admin/{slug}/students/{id}:
     parameters:
       - $ref: '#/components/parameters/Slug'
@@ -973,6 +975,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /admin/{slug}/students/{id}/hold:
     parameters:
       - $ref: '#/components/parameters/Slug'
@@ -1098,6 +1102,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /admin/{slug}/staff/{id}:
     parameters:
       - $ref: '#/components/parameters/Slug'

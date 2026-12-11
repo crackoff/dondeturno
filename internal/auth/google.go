@@ -64,6 +64,7 @@ type googleClaims struct {
 	Sub           string          `json:"sub"`
 	Email         string          `json:"email"`
 	EmailVerified json.RawMessage `json:"email_verified"`
+	Hd            string          `json:"hd"` // Workspace domain of the account
 	Name          string          `json:"name"`
 }
 
@@ -124,7 +125,24 @@ func (g *Google) Exchange(ctx context.Context, redirectURL, code, verifier, nonc
 	case c.Sub == "":
 		return Identity{}, errors.New("google id token: no subject")
 	}
-	return Identity{Provider: g.Name(), Subject: c.Sub, Email: c.Email, EmailVerified: isTrue(c.EmailVerified), Name: c.Name}, nil
+	return Identity{
+		Provider: g.Name(), Subject: c.Sub, Email: c.Email, EmailVerified: isTrue(c.EmailVerified),
+		Authoritative: googleOwnsMailbox(c.Email, c.Hd), Name: c.Name,
+	}, nil
+}
+
+// googleOwnsMailbox: Gmail addresses, and Workspace accounts whose hd claim is the address's domain. Other
+// addresses on a Google account were verified once, but the mailbox may have changed hands since.
+func googleOwnsMailbox(email, hd string) bool {
+	at := strings.LastIndexByte(email, '@')
+	if at < 0 {
+		return false
+	}
+	domain := strings.ToLower(email[at+1:])
+	if domain == "gmail.com" || domain == "googlemail.com" {
+		return true
+	}
+	return hd != "" && strings.EqualFold(hd, domain)
 }
 
 func parseIDToken(t string) (googleClaims, error) {

@@ -12,7 +12,7 @@ import { schoolT as t } from '@/i18n/school'
 import { cx } from '@/lib/cx'
 import { Alert, AppIcon, Button, GymTile, IconAlert, IconCheck, IconChevronDown } from '@/ui'
 import { useCreateSchool, useSlugCheck } from './api'
-import { SIGNUP_TIMEZONES, siteHost, slugify } from './lib'
+import { SIGNUP_TIMEZONES, siteHost, slugify, slugifyTyping } from './lib'
 import { Turnstile } from './Turnstile'
 
 const PREVIEW_COLOR = '#0A6E69'
@@ -86,7 +86,8 @@ export function SchoolRegisterPage(): ReactElement {
   const me = useAuthedMe()
   const navigate = useNavigate()
   const logout = useLogout()
-  const options = useAuthOptions()
+  const optionsQuery = useAuthOptions()
+  const options = optionsQuery.data
   const create = useCreateSchool()
   const host = siteHost()
 
@@ -121,7 +122,7 @@ export function SchoolRegisterPage(): ReactElement {
     if (error === 'name') setError(null)
   }
   const onSlug = (v: string): void => {
-    setSlug(slugify(v))
+    setSlug(slugifyTyping(v))
     setTouched(true)
     if (error === 'slugEmpty' || error === 'slugInvalid') setError(null)
   }
@@ -138,19 +139,25 @@ export function SchoolRegisterPage(): ReactElement {
   const onSubmit = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault()
     if (create.isPending) return
+    // A link still being typed ("club-") is finished here; the server checks it again.
+    const finalSlug = slugify(slug)
+    if (finalSlug !== slug) setSlug(finalSlug)
     let err: FormError | null = null
     if (!name.trim()) err = 'name'
-    else if (!slug) err = 'slugEmpty'
-    else if (status === 'invalid') err = 'slugInvalid'
+    else if (!finalSlug) err = 'slugEmpty'
+    else if (finalSlug === slug && status === 'invalid') err = 'slugInvalid'
     else if (!terms) err = 'terms'
+    else if (optionsQuery.isError) err = 'network'
     else if (siteKey && !token) err = 'captcha'
     setError(err)
-    if (err || status === 'taken') return
+    if (optionsQuery.isError) void optionsQuery.refetch()
+    // Until the options load, the page cannot know whether a captcha token is needed.
+    if (err || !optionsQuery.isSuccess || (finalSlug === slug && status === 'taken')) return
     create.mutate(
-      { name: name.trim(), slug, country, timezone, accept_terms: true, ...(siteKey ? { turnstile_token: token } : {}) },
+      { name: name.trim(), slug: finalSlug, country, timezone, accept_terms: true, ...(siteKey ? { turnstile_token: token } : {}) },
       {
         onSuccess: () => {
-          void navigate({ to: '/admin/$slug/inicio', params: { slug }, replace: true })
+          void navigate({ to: '/admin/$slug/inicio', params: { slug: finalSlug }, replace: true })
         },
         onError: (err) => {
           if (siteKey) setCaptchaRound((n) => n + 1)
@@ -159,7 +166,7 @@ export function SchoolRegisterPage(): ReactElement {
             case 'slug_taken': {
               const raw = err.details?.suggestions
               const sg = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
-              setTakenBySubmit({ slug, suggestions: sg })
+              setTakenBySubmit({ slug: finalSlug, suggestions: sg })
               return
             }
             case 'slug_invalid':
@@ -310,6 +317,7 @@ export function SchoolRegisterPage(): ReactElement {
                   aria-invalid={slugBad || error === 'slugEmpty' ? true : undefined}
                   aria-describedby="sr-slug-msg"
                   onChange={(e) => onSlug(e.target.value)}
+                  onBlur={() => setSlug((s) => slugify(s))}
                   className="h-full min-w-0 flex-1 border-0 bg-transparent pr-1.5 text-base font-semibold text-tx outline-none md:pr-2 md:text-sm"
                 />
                 {status === 'available' && (
