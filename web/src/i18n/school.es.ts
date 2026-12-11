@@ -31,6 +31,8 @@ export const schoolEs = {
   'signIn.err.oauth.text': 'Probá de nuevo, o pedí un link a tu correo.',
   'signIn.err.oauthUnverified.title': 'Tu cuenta de Google no tiene el correo verificado',
   'signIn.err.oauthUnverified.text': 'Pedí un link a tu correo para entrar.',
+  'closed.title': 'Todavía no abrimos el registro de escuelas',
+  'closed.text': 'Muy pronto vas a poder registrar tu escuela acá. Si tu escuela ya usa DondeTurno, entrá con tu teléfono.',
   'captcha.loadError': 'No pudimos cargar la verificación.',
   'captcha.retry': 'Reintentar',
   'signIn.err.oauthEmail.title': 'Entrá con el link por correo',

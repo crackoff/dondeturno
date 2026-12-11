@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"sync"
 	"time"
 
@@ -50,6 +51,10 @@ var (
 	ErrLinkUsed                 = apperr.Gone("link_used", "link already used")
 )
 
+// ErrEmailSignInUnavailable is returned by the email-link request while school email sign-in is off (production
+// without DT_RESEND_API_KEY or without Turnstile).
+var ErrEmailSignInUnavailable = apperr.New(http.StatusServiceUnavailable, "email_signin_unavailable", "school email sign-in is not available yet")
+
 // Service holds auth dependencies.
 type Service struct {
 	DB      *sql.DB
@@ -64,6 +69,16 @@ type Service struct {
 	stateKeyOnce  sync.Once
 	stateKeyBytes []byte
 }
+
+// CaptchaReady reports whether requests guarded by Turnstile may run: the check is configured, or this is not
+// production (development and tests run without it). Production never takes them unchecked.
+func (s *Service) CaptchaReady() bool {
+	return (s.Captcha != nil && s.Captcha.Secret != "") || !s.Config.Production()
+}
+
+// EmailLinkEnabled reports whether school staff can ask for a sign-in link by email: emails can go out
+// (never to the log in production) and the request is guarded by Turnstile.
+func (s *Service) EmailLinkEnabled() bool { return s.Config.EmailEnabled() && s.CaptchaReady() }
 
 func (s *Service) now() time.Time {
 	if s.Now != nil {

@@ -65,9 +65,9 @@ scripts/grant-owner.sh UY <your phone>
 
 Then open `https://dondeturno.app/login`, log in with your phone, go to Platform, create the first gym with its admin's phone.
 
-## 7. School sign-in (Google, email, Turnstile) — before deploying school self-registration
+## 7. School sign-in (Google, email, Turnstile) — to open school self-registration
 
-Production refuses to start without Resend and Turnstile once that release is deployed.
+Production starts without these keys, with the matching school feature off (one startup warning per unset key): no Resend = no email sign-in, no Turnstile = no registration and no email links, no Google = no Google button.
 
 1. Google Cloud → APIs & Services → OAuth consent screen: External, app name DondeTurno, scopes `openid`, `email`, `profile` → Publish.
 2. Credentials → Create OAuth client ID → Web application → Authorized redirect URI `https://dondeturno.app/api/v1/auth/oauth/google/callback` → copy Client ID and Client secret into `DT_GOOGLE_CLIENT_ID` / `DT_GOOGLE_CLIENT_SECRET`.

@@ -148,7 +148,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return send(res, 204)
     }
     case 'GET /auth/options':
-      return send(res, 200, { providers: [], turnstile_site_key: null })
+      return send(res, 200, { providers: [], turnstile_site_key: null, email_link: true, school_signup: true })
     case 'POST /auth/email-link': {
       const body = await readBody(req)
       const email = String(body.email ?? '').trim().toLowerCase()

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -39,12 +40,14 @@ var (
 
 // Errors (codes listed in api/openapi.yaml).
 var (
-	ErrEmailNotVerified = apperr.Forbidden("email_not_verified", "sign in with Google or an email link first")
-	ErrTermsRequired    = apperr.BadRequest("terms_required", "the Terms and Privacy Policy must be accepted")
-	ErrSchoolLimit      = apperr.Conflict("school_limit", "too many schools for this account")
-	ErrSlugInvalid      = platform.ErrSlugInvalid
-	ErrSlugTaken        = platform.ErrSlugTaken
-	ErrTimezoneInvalid  = platform.ErrTimezoneInvalid
+	// ErrSignupUnavailable: registration is off (production without Turnstile: never taken without the check).
+	ErrSignupUnavailable = apperr.New(http.StatusServiceUnavailable, "signup_unavailable", "school registration is not open yet")
+	ErrEmailNotVerified  = apperr.Forbidden("email_not_verified", "sign in with Google or an email link first")
+	ErrTermsRequired     = apperr.BadRequest("terms_required", "the Terms and Privacy Policy must be accepted")
+	ErrSchoolLimit       = apperr.Conflict("school_limit", "too many schools for this account")
+	ErrSlugInvalid       = platform.ErrSlugInvalid
+	ErrSlugTaken         = platform.ErrSlugTaken
+	ErrTimezoneInvalid   = platform.ErrTimezoneInvalid
 )
 
 // Timezones lists each country's zones, the default first (mirrored in the SPA).
@@ -204,6 +207,9 @@ func suggest(ctx context.Context, q *store.Queries, slug, name, country string) 
 
 // CheckSlug is the live check of the registration form (GET /signup/slug).
 func (s *Service) CheckSlug(ctx context.Context, userID uint64, slug, name, country string) (Check, error) {
+	if !s.Auth.CaptchaReady() {
+		return Check{}, ErrSignupUnavailable
+	}
 	if !s.Auth.Limiter.Allow("signup-slug:user:"+strconv.FormatUint(userID, 10), LimitCheckPerUser.N, LimitCheckPerUser.Window) {
 		return Check{}, apperr.ErrRateLimited
 	}
@@ -239,6 +245,9 @@ type NewSchool struct {
 
 // Create registers a school with the caller as its admin, records the legal acceptance and returns the gym id.
 func (s *Service) Create(ctx context.Context, u store.User, in NewSchool, ip string) (uint64, error) {
+	if !s.Auth.CaptchaReady() {
+		return 0, ErrSignupUnavailable
+	}
 	uid := strconv.FormatUint(u.ID, 10)
 	if !s.Auth.Limiter.Allow("signup:ip:"+ip, LimitCreatePerIP.N, LimitCreatePerIP.Window) ||
 		!s.Auth.Limiter.Allow("signup:user:"+uid, LimitCreatePerUser.N, LimitCreatePerUser.Window) {

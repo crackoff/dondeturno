@@ -57,3 +57,32 @@ describe('sign-in form', () => {
     expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith('/auth/email-link'))).toBe(false)
   })
 })
+
+describe('features off on the server', () => {
+  const options = (o: { providers?: string[]; email_link: boolean; school_signup: boolean }) => (path: string) =>
+    path === '/auth/options' ? json(200, { providers: [], turnstile_site_key: null, ...o }) : undefined
+
+  it('says registration is not open yet, without the email form', async () => {
+    stubApi(null, options({ email_link: false, school_signup: false }))
+    await renderApp('/escuela')
+    expect(await screen.findByText('Todavía no abrimos el registro de escuelas')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Correo electrónico' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviarme el link' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Google/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps Google when only email sign-in is off', async () => {
+    stubApi(null, options({ providers: ['google'], email_link: false, school_signup: true }))
+    await renderApp('/escuela')
+    expect(await screen.findByRole('link', { name: /Google/ })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Correo electrónico' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Todavía no abrimos el registro de escuelas')).not.toBeInTheDocument()
+  })
+
+  it('shows "not open yet" instead of the registration form', async () => {
+    stubApi(meOf([], false, STAFF_EMAIL), options({ email_link: false, school_signup: false }))
+    await renderApp('/escuela/nueva')
+    expect(await screen.findByRole('heading', { name: 'Todavía no abrimos el registro de escuelas' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: /Nombre/ })).not.toBeInTheDocument()
+  })
+})

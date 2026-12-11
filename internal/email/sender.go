@@ -40,6 +40,15 @@ func IsPermanent(err error) bool {
 	return errors.As(err, &p)
 }
 
+// Off refuses every message without logging it: production without DT_RESEND_API_KEY, where the email-link
+// request is refused anyway and a sign-in link must never reach the log.
+type Off struct{}
+
+// Send implements Sender.
+func (Off) Send(context.Context, Message) (string, error) {
+	return "", &PermanentError{Err: errors.New("email sending is off (DT_RESEND_API_KEY unset)")}
+}
+
 // Console logs messages instead of sending them (development, DT_RESEND_API_KEY unset). The log has the text
 // body, which carries the sign-in link.
 type Console struct {

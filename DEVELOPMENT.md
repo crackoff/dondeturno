@@ -162,7 +162,7 @@ Authenticated Origin Pulls), `DT_DB_DSN`, `DT_SMS_PROVIDER` (console|twilio), `D
 `DT_TWILIO_AUTH_TOKEN`, `DT_TWILIO_FROM` (number or `MG…` Messaging Service SID), `DT_R2_*`, `DT_MEDIA_URL`,
 `DT_ALERT_TELEGRAM_TOKEN`, `DT_ALERT_TELEGRAM_CHAT`, `DT_BACKUP_DIR`, `DT_LOG_LEVEL`, `DT_DISABLE_JOBS`,
 `DT_GOOGLE_CLIENT_ID`/`DT_GOOGLE_CLIENT_SECRET` (Google sign-in for school staff; unset = no Google button),
-`DT_RESEND_API_KEY` (school sign-in emails; unset = the link is logged), `DT_EMAIL_FROM`,
-`DT_TURNSTILE_SITE_KEY`/`DT_TURNSTILE_SECRET` (bot check; unset = off).
+`DT_RESEND_API_KEY` (school sign-in emails; unset = the link is logged; in production email sign-in is off), `DT_EMAIL_FROM`,
+`DT_TURNSTILE_SITE_KEY`/`DT_TURNSTILE_SECRET` (bot check; unset = off; in production registration and email links are off).
 Production requires TLS + client CA, Twilio, Resend and Turnstile, and takes the client IP from `CF-Connecting-IP`.
 Whatever the DSN says, connections use `time_zone='+00:00'`, `parseTime`, `loc=UTC`, `utf8mb4_unicode_520_ci`.

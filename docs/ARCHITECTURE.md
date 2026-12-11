@@ -163,8 +163,8 @@ Students always sign in by SMS link. Staff added by phone and the platform owner
 |---|---|
 | Google | OpenID Connect code flow with PKCE (S256), plain `net/http` behind the `auth.OAuthProvider` interface (more providers later). `GET /api/v1/auth/oauth/google/start` puts state, nonce and verifier into a signed, HttpOnly, 10-minute cookie `dt_oauth` (path `/api/v1/auth/oauth/`, key random per process) and redirects to Google; `…/callback` checks the cookie and state, exchanges the code, checks the ID token's issuer, audience, expiry and nonce, and accepts only `email_verified` accounts. The Google subject id is stored in `user_identities`. A new identity is linked (to the user with that email, or a new user) only when Google owns the mailbox: Gmail, or a Workspace account whose `hd` is the address's domain. Any other address may have changed hands since Google verified it, so it gets `/escuela?error=oauth_email` and signs in with the email link; identities linked earlier keep working. Success lands on `/escuela`, which sends the person on to the remembered page or their start page. Errors go back to `/escuela?error=oauth` or `?error=oauth_unverified`; 20 callbacks per IP per 10 min |
 | Email link | `POST /api/v1/auth/email-link {email, turnstile_token}` creates the user if the address is new, makes a `login_tokens` row (purpose `email`, hash only, 15 minutes, single use) and queues a Spanish email (board `EmailSignIn`) in `email_outbox`. The link is the same `/l/{code}` page as SMS, with `?via=email`; redeeming it sets `email_verified_at`. Expired or used email links show `SchoolSignInExpired` (`details.channel = "email"`). Limits: 3 per address per hour, 10 per IP per hour, 10 emails per address per day |
-| Email sending | `email_outbox` worker (like SMS; a sign-in email is not sent or retried after its link expires) → Resend HTTP API (`DT_RESEND_API_KEY`, `DT_EMAIL_FROM`). Without a key (dev) the link is written to the log |
-| Bot check | Cloudflare Turnstile on the email-link request and on registration, verified server-side (`DT_TURNSTILE_SITE_KEY`, `DT_TURNSTILE_SECRET`; off when unset in dev, required in production). `GET /api/v1/auth/options` tells the SPA the site key and the configured providers |
+| Email sending | `email_outbox` worker (like SMS; a sign-in email is not sent or retried after its link expires) → Resend HTTP API (`DT_RESEND_API_KEY`, `DT_EMAIL_FROM`). Without a key the link is written to the log in dev; in production email sign-in is off instead (links never reach the log) |
+| Bot check | Cloudflare Turnstile on the email-link request and on registration, verified server-side (`DT_TURNSTILE_SITE_KEY`, `DT_TURNSTILE_SECRET`; skipped when unset in dev). Production never takes those requests unchecked: without Turnstile, registration and the email-link request are off (503 `signup_unavailable` / `email_signin_unavailable`). `GET /api/v1/auth/options` tells the SPA the site key, the configured providers, `email_link` and `school_signup` |
 | Start page | A signed-in user with a verified email and no membership goes to `/escuela/nueva`; with a gym, to its admin panel |
 | Phone users | Unchanged: a user may have a phone, an email or both; phone sign-in, invites and SMS links work as before |
 
@@ -444,7 +444,15 @@ DT_TURNSTILE_SECRET=… \
 exec /srv/dondeturno/dondeturno "$@"
 ```
 
-School sign-in settings: `DT_GOOGLE_CLIENT_ID` / `DT_GOOGLE_CLIENT_SECRET` (Google OAuth web client; unset = no Google button), `DT_RESEND_API_KEY` (required in production; unset in dev = links in the log), `DT_EMAIL_FROM` (sender on a domain verified in Resend), `DT_TURNSTILE_SITE_KEY` / `DT_TURNSTILE_SECRET` (required in production; unset in dev = no bot check). Each pair must be set together.
+School sign-in settings are optional; production starts without them and keeps the matching school feature off rather than unprotected, logging one startup warning per unset key (`optional setting missing: feature off`):
+
+| Setting | Unset in production | Unset in development |
+|---|---|---|
+| `DT_GOOGLE_CLIENT_ID` / `DT_GOOGLE_CLIENT_SECRET` (Google OAuth web client) | No Google button | No Google button |
+| `DT_RESEND_API_KEY` (with `DT_EMAIL_FROM`, a sender on a domain verified in Resend) | School email sign-in off: `/escuela` hides the email form, `POST /auth/email-link` answers 503 `email_signin_unavailable`, nothing is logged | Links written to the log |
+| `DT_TURNSTILE_SITE_KEY` / `DT_TURNSTILE_SECRET` | Registration and the email-link request off: `/escuela` and `/escuela/nueva` say registration is not open yet, the endpoints answer 503 | No bot check |
+
+Each pair must be set together. Students' SMS links and current admins' phone sign-in never depend on these settings.
 
 ### 13.2 systemd units
 
