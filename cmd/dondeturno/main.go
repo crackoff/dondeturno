@@ -30,6 +30,7 @@ import (
 	"dondeturno/internal/api"
 	"dondeturno/internal/auth"
 	"dondeturno/internal/backup"
+	"dondeturno/internal/billing"
 	"dondeturno/internal/config"
 	"dondeturno/internal/database"
 	"dondeturno/internal/devseed"
@@ -201,7 +202,10 @@ func serve(ctx context.Context, cfg config.Config, db *sql.DB, log *slog.Logger)
 	sender := newSender(cfg, log)
 	authSvc := newAuth(cfg, db)
 	runner := jobs.NewRunner(jobs.Deps{Config: cfg, DB: db, Logger: log, SMS: sender, Email: newEmailSender(cfg, log), Alert: notifier})
-	srv := &api.Server{Config: cfg, DB: db, Auth: authSvc, Jobs: runner, Alert: notifier, Logger: log, Media: media.FromConfig(cfg, mediaDir(cfg), log)}
+	srv := &api.Server{Config: cfg, DB: db, Auth: authSvc, Jobs: runner, Alert: notifier, Logger: log, Media: media.FromConfig(cfg, mediaDir(cfg), log),
+		Billing: billing.New(db, cfg, log)}
+	log.Info("paddle", "env", cfg.PaddleEnv, "checkout", cfg.PaddleCheckout(),
+		"webhook", cfg.PaddleWebhookSecret != "", "api", cfg.PaddleAPIKey != "")
 
 	handler, err := httpserver.Handler(cfg, log, authSvc, srv)
 	if err != nil {

@@ -93,8 +93,11 @@ export function shortDay(iso: string, tz: string): string {
   }
 }
 
-export type GymFilter = 'all' | 'self'
+export type GymFilter = 'all' | 'self' | 'paid' | 'lapsed'
 
-export function matchesGymFilter(g: { origin: 'platform' | 'self' }, f: GymFilter): boolean {
-  return f === 'all' || g.origin === 'self'
+export function matchesGymFilter(g: { origin: 'platform' | 'self'; logo?: { state: string } }, f: GymFilter): boolean {
+  if (f === 'self') return g.origin === 'self'
+  if (f === 'paid') return g.logo?.state === 'active'
+  if (f === 'lapsed') return g.logo?.state === 'lapsed'
+  return true
 }

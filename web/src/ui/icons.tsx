@@ -232,6 +232,23 @@ export const IconWhatsApp = (p: IconProps) => (
   </Svg>
 )
 
+/** Logo placeholder (picture frame). */
+export const IconImage = (p: IconProps) => (
+  <Svg strokeWidth={1.8} {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4" />
+  </Svg>
+)
+
+/** Opens outside the app (Paddle checkout and portal). */
+export const IconExternal = (p: IconProps) => (
+  <Svg strokeWidth={2.2} {...p}>
+    <path d="M14 5h5v5M19 5l-8 8" />
+    <path d="M11 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-4" />
+  </Svg>
+)
+
 export const IconArrowRight = (p: IconProps) => (
   <Svg strokeWidth={2.2} {...p}>
     <path d="M5 12h14M13 6l6 6-6 6" />

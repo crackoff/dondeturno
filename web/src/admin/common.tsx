@@ -7,6 +7,7 @@ import { adminT as t } from '@/i18n/admin'
 import { cx } from '@/lib/cx'
 import { findStaffMembership } from '@/lib/session'
 import { Alert, Button, Dialog, Spinner } from '@/ui'
+import type { PaletteKey } from '@/ui/ColorSwatches'
 import type { AdminErrorInfo } from './lib/errors'
 
 /** Staff membership of the gym in the URL (the route guard already checked it exists). */
@@ -33,6 +34,24 @@ export function useAdmin(): AdminContext {
     tz: membership.gym.timezone,
     isAdmin: membership.role === 'admin',
   }
+}
+
+const COLOR_NAMES: Record<PaletteKey, string> = {
+  red: t('color.red'),
+  orange: t('color.orange'),
+  amber: t('color.amber'),
+  green: t('color.green'),
+  teal: t('color.teal'),
+  sky: t('color.sky'),
+  blue: t('color.blue'),
+  violet: t('color.violet'),
+  pink: t('color.pink'),
+  gray: t('color.gray'),
+}
+
+/** Accessible name of a palette swatch. */
+export function colorLabel(key: PaletteKey): string {
+  return COLOR_NAMES[key]
 }
 
 export function roleLabel(m: Pick<Membership, 'role'>, short = false): string {

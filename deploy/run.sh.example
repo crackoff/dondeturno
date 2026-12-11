@@ -51,5 +51,15 @@ export DT_EMAIL_FROM='DondeTurno <no-responder@dondeturno.app>'
 # Cloudflare Turnstile widget for the email-link request and school registration (required in production).
 export DT_TURNSTILE_SITE_KEY='<turnstile-site-key>'
 export DT_TURNSTILE_SECRET='<turnstile-secret>'
+# Paddle Billing for the paid school logo (ARCHITECTURE.md §17). sandbox or production.
+export DT_PADDLE_ENV=production
+# Paddle > Developer tools > Authentication: client-side token (live_… in production, test_… in the sandbox).
+export DT_PADDLE_CLIENT_TOKEN='<paddle-client-token>'
+# Yearly logo price (pri_…).
+export DT_PADDLE_PRICE_ID='<paddle-price-id>'
+# API key with subscription.read, subscription.write and customer_portal_session.write.
+export DT_PADDLE_API_KEY='<paddle-api-key>'
+# Secret of the notification destination https://dondeturno.app/webhooks/paddle (pdl_ntfset_…).
+export DT_PADDLE_WEBHOOK_SECRET='<paddle-webhook-secret>'
 
 exec /srv/dondeturno/dondeturno "$@"

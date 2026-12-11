@@ -62,3 +62,7 @@ SELECT COUNT(*) FROM bookings WHERE gym_id = ? AND session_id = ?;
 SELECT session_id, COUNT(*) AS n FROM bookings
 WHERE gym_id = sqlc.arg(gym_id) AND status = 'booked' AND session_id IN (sqlc.slice(ids))
 GROUP BY session_id;
+
+-- name: CountGymFutureSessions :one
+-- Classes still to come (a time zone change would move them off their local time).
+SELECT COUNT(*) FROM sessions WHERE gym_id = ? AND status = 'scheduled' AND starts_at > ?;

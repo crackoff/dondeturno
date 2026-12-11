@@ -71,3 +71,33 @@ func TestSignInSettingsInPairs(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestPaddle(t *testing.T) {
+	c, err := Load(env(map[string]string{"DT_DB_DSN": "x"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.PaddleEnv != "sandbox" || c.PaddleAPIBase != "https://sandbox-api.paddle.com" || c.PaddleCheckout() {
+		t.Fatalf("defaults %+v", c)
+	}
+	c, err = Load(env(map[string]string{"DT_DB_DSN": "x", "DT_PADDLE_ENV": "production",
+		"DT_PADDLE_CLIENT_TOKEN": "live_abc", "DT_PADDLE_PRICE_ID": "pri_1", "DT_PADDLE_WEBHOOK_SECRET": "pdl_ntfset_x"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.PaddleAPIBase != "https://api.paddle.com" || !c.PaddleCheckout() {
+		t.Fatalf("production %+v", c)
+	}
+	for name, m := range map[string]map[string]string{
+		"unknown env":              {"DT_PADDLE_ENV": "live"},
+		"token without price":      {"DT_PADDLE_CLIENT_TOKEN": "test_abc"},
+		"live token in sandbox":    {"DT_PADDLE_CLIENT_TOKEN": "live_abc", "DT_PADDLE_PRICE_ID": "pri_1"},
+		"test token in production": {"DT_PADDLE_ENV": "production", "DT_PADDLE_CLIENT_TOKEN": "test_abc", "DT_PADDLE_PRICE_ID": "pri_1"},
+		"checkout without webhook": {"DT_PADDLE_CLIENT_TOKEN": "test_abc", "DT_PADDLE_PRICE_ID": "pri_1"},
+	} {
+		m["DT_DB_DSN"] = "x"
+		if _, err := Load(env(m)); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}

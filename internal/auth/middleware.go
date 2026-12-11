@@ -67,9 +67,10 @@ func (s *Service) SessionMiddleware(writeErr ErrorWriter) func(http.Handler) htt
 // AuthorizeMiddleware enforces §8 by path (relative to the API base, e.g. "/admin/{slug}/students"):
 //
 //	/auth/*            public
+//	/billing/config    public (Paddle.js settings for the /pago page)
 //	/gyms/{slug}/*     signed in + student membership in that gym (gym not suspended)
 //	/admin/{slug}/*    signed in + admin or teacher membership (gym not suspended);
-//	                   /students/{id}/hold|unhold and /staff* need admin
+//	                   /students/{id}/hold|unhold, /staff*, /school and /logo* need admin
 //	/platform/*        signed in + platform owner
 //	anything else      signed in
 //
@@ -78,7 +79,7 @@ func (s *Service) AuthorizeMiddleware(base string, writeErr ErrorWriter) func(ht
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p := strings.TrimPrefix(r.URL.Path, base)
-			if p == "/auth" || strings.HasPrefix(p, "/auth/") {
+			if p == "/auth" || strings.HasPrefix(p, "/auth/") || p == "/billing/config" {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -121,7 +122,8 @@ func adminOnly(rest []string) bool {
 	if len(rest) == 0 {
 		return false
 	}
-	if rest[0] == "staff" {
+	switch rest[0] {
+	case "staff", "school", "logo":
 		return true
 	}
 	return len(rest) == 3 && rest[0] == "students" && (rest[2] == "hold" || rest[2] == "unhold")

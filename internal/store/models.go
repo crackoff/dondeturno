@@ -742,6 +742,20 @@ type Gym struct {
 	CreatedBy sql.NullInt64
 }
 
+type GymSubscription struct {
+	ID                   uint64
+	GymID                uint64
+	PaddleSubscriptionID string
+	PaddleCustomerID     string
+	Status               string
+	CurrentPeriodEnd     sql.NullTime
+	CancelAtPeriodEnd    bool
+	EndedAt              sql.NullTime
+	PaddleUpdatedAt      time.Time
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
 type LegalAcceptance struct {
 	ID             uint64
 	UserID         uint64
@@ -774,6 +788,13 @@ type Membership struct {
 	InvitedAt    sql.NullTime
 	FirstLoginAt sql.NullTime
 	CreatedAt    time.Time
+}
+
+type PaddleEvent struct {
+	EventID    string
+	EventType  string
+	OccurredAt time.Time
+	ReceivedAt time.Time
 }
 
 type Schedule struct {

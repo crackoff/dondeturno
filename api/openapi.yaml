@@ -13,7 +13,7 @@ info:
       `dt_session` and redirects to `/` (the SPA routes to the panel or to school registration); on failure it
       redirects to `/escuela?error=oauth` (`oauth_unverified` when the provider's email is not verified).
     - Mutations (POST/PUT/PATCH/DELETE) that carry a body must send `Content-Type: application/json`
-      (except `PUT /me/photo`, multipart). Browsers' `Origin` must be the app's own origin.
+      (except `PUT /me/photo` and `PUT /admin/{slug}/logo`, multipart). Browsers' `Origin` must be the app's own origin.
     - Errors always use the `Error` shape: `{"error":{"code":"…","message":"…","details":{…}}}`.
       `code` is stable and machine readable; the SPA maps it to text. `message` is English, for logs only.
       Generic codes on any endpoint: `bad_request` (400, malformed JSON / params), `validation_failed` (400,
@@ -44,6 +44,12 @@ tags:
     description: Students of the gym. Requires `admin` or `teacher`; hold/unhold require `admin`.
   - name: admin-staff
     description: Admins and teachers of the gym. Requires `admin`.
+  - name: admin-school
+    description: |
+      School data and the paid logo (Paddle Billing, docs/ARCHITECTURE.md §17). Requires `admin`. The logo is
+      shown only while it is paid; only Paddle's webhook (`POST /webhooks/paddle`, outside this API) turns it on.
+  - name: billing
+    description: Public Paddle settings for Paddle.js (logo checkout and the default payment link page `/pago`).
   - name: platform
     description: Platform owner. Requires `is_platform_owner`.
 security:
@@ -201,6 +207,24 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  # ───────────────────────────── billing ─────────────────────────────
+  /billing/config:
+    get:
+      tags: [billing]
+      operationId: getBillingConfig
+      summary: Paddle.js settings
+      description: |
+        Public (the `/pago` page opens Paddle's payment links without a session). `enabled` is false when the
+        server has no Paddle client token and price; then the other fields are null.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingConfig'
 
   # ───────────────────────────── me-photo ─────────────────────────────
   /me/photo:
@@ -1227,6 +1251,176 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  # ───────────────────────────── admin-school ─────────────────────────────
+  /admin/{slug}/school:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [admin-school]
+      operationId: getSchool
+      summary: School data, logo state and checkout data (admin only)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/School'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [admin-school]
+      operationId: updateSchool
+      summary: Edit the school's name, link, color, country or timezone (admin only)
+      description: |
+        Changing `slug` changes every link of the school (`/g/{slug}`, `/admin/{slug}`). Error codes:
+        `slug_taken` (409), `slug_invalid` (400), `timezone_invalid` (400), `timezone_has_classes` (409: the time
+        zone cannot change while classes are scheduled ahead, since they are stored in UTC).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/School'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/{slug}/logo:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    put:
+      tags: [admin-school]
+      operationId: putSchoolLogo
+      summary: Upload or replace the school logo (admin only, while the logo is paid)
+      description: |
+        Multipart with one file field `logo` (JPEG or PNG, ≤ 1 MB; the SPA crops it to a 512×512 JPEG first). The
+        server re-encodes it as JPEG, like profile photos. Error codes: `logo_not_paid` (409, no paid
+        subscription), `logo_invalid` (400), `logo_too_large` (413).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/School'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+    delete:
+      tags: [admin-school]
+      operationId: deleteSchoolLogo
+      summary: Delete the stored logo image (admin only; allowed paid or not)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/School'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/{slug}/logo/portal:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    post:
+      tags: [admin-school]
+      operationId: createLogoPortalSession
+      summary: Link to Paddle's customer portal for the logo subscription (admin only)
+      description: |
+        "Administrar pago": payment method, invoices, renewal. The link is temporary; open it right away. Error
+        codes: `subscription_not_found` (409), `billing_not_configured` (503), `paddle_unavailable` (502).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoPortal'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /admin/{slug}/logo/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    post:
+      tags: [admin-school]
+      operationId: cancelLogoRenewal
+      summary: Cancel the yearly renewal (admin only)
+      description: |
+        "Cancelar renovación": Paddle cancels the subscription at the end of the paid period; the logo stays until
+        `logo.paid_until`. Error codes: `subscription_not_found` (409), `subscription_not_renewing` (409, not
+        active or already canceled), `billing_not_configured` (503), `paddle_unavailable` (502).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/School'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
   # ───────────────────────────── platform ─────────────────────────────
   /platform/gyms:
     get:
@@ -1440,6 +1634,18 @@ components:
             $ref: '#/components/schemas/Error'
     TooManyRequests:
       description: Rate limited (`rate_limited`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadGateway:
+      description: An upstream service (Paddle) failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: The feature is not configured on this server.
       content:
         application/json:
           schema:
@@ -1727,6 +1933,7 @@ components:
         logo_url:
           type: [string, 'null']
           format: uri
+          description: The school logo, only while it is paid (else null and the initials tile shows).
 
     # ───────── student ─────────
     Calendar:
@@ -2387,6 +2594,102 @@ components:
         role:
           $ref: '#/components/schemas/StaffRole'
 
+    # ───────── admin-school ─────────
+    LogoState:
+      type: string
+      enum: [none, active, lapsed]
+      description: '`none`: never paid (optional logo). `active`: paid, the logo shows. `lapsed`: paid before, not now.'
+    School:
+      type: object
+      required: [gym, logo, checkout]
+      properties:
+        gym:
+          $ref: '#/components/schemas/Gym'
+        logo:
+          $ref: '#/components/schemas/SchoolLogo'
+        checkout:
+          description: customData and email for Paddle.Checkout.open; null when the server has no Paddle checkout.
+          oneOf:
+            - $ref: '#/components/schemas/SchoolCheckout'
+            - type: 'null'
+    SchoolLogo:
+      type: object
+      required: [state, image_url, paid_until, cancel_at_period_end, past_due, lapsed_at]
+      properties:
+        state:
+          $ref: '#/components/schemas/LogoState'
+        image_url:
+          type: [string, 'null']
+          format: uri
+          description: The stored image, also while it is hidden (kept so it returns on renewal).
+        paid_until:
+          type: [string, 'null']
+          format: date-time
+          description: End of the paid period (`active` only).
+        cancel_at_period_end:
+          type: boolean
+          description: The renewal was canceled; the logo shows until `paid_until`.
+        past_due:
+          type: boolean
+          description: Paddle could not charge the renewal and is retrying; the logo still shows.
+        lapsed_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the payment ran out (`lapsed` only).
+    SchoolCheckout:
+      type: object
+      required: [custom_data, email]
+      properties:
+        custom_data:
+          type: object
+          description: Pass as-is as Paddle.js `customData` (gym, user and a signature the webhook checks).
+          additionalProperties:
+            type: string
+        email:
+          type: [string, 'null']
+          description: Prefill for the checkout's customer email, when the user has one.
+    SchoolUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        slug:
+          $ref: '#/components/schemas/Slug'
+        country:
+          $ref: '#/components/schemas/Country'
+        timezone:
+          type: string
+          maxLength: 64
+        color:
+          $ref: '#/components/schemas/Color'
+    LogoPortal:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+
+    # ───────── billing ─────────
+    BillingConfig:
+      type: object
+      required: [enabled, environment, client_token, price_id]
+      properties:
+        enabled:
+          type: boolean
+        environment:
+          type: string
+          enum: [sandbox, production]
+        client_token:
+          type: [string, 'null']
+          description: Paddle.js client-side token.
+        price_id:
+          type: [string, 'null']
+          description: The yearly logo price (USD 79 / year).
+
     # ───────── platform ─────────
     PlatformGymList:
       type: object
@@ -2398,7 +2701,7 @@ components:
             $ref: '#/components/schemas/PlatformGym'
     PlatformGym:
       type: object
-      required: [id, slug, name, color, country, timezone, status, origin, logo_url, created_at, admins, student_count, schedule_count]
+      required: [id, slug, name, color, country, timezone, status, origin, logo_url, logo, created_at, admins, student_count, schedule_count]
       properties:
         id:
           type: integer
@@ -2420,6 +2723,9 @@ components:
         logo_url:
           type: [string, 'null']
           format: uri
+          description: Only while the logo is paid.
+        logo:
+          $ref: '#/components/schemas/PlatformGymLogo'
         created_at:
           type: string
           format: date-time
@@ -2432,6 +2738,18 @@ components:
           type: integer
         schedule_count:
           type: integer
+    PlatformGymLogo:
+      type: object
+      required: [state, paid_until, lapsed_at]
+      properties:
+        state:
+          $ref: '#/components/schemas/LogoState'
+        paid_until:
+          type: [string, 'null']
+          format: date-time
+        lapsed_at:
+          type: [string, 'null']
+          format: date-time
     PlatformGymAdmin:
       type: object
       required: [membership_id, full_name, phone, email, first_login_at]
