@@ -16,7 +16,10 @@ func TestSPA(t *testing.T) {
 		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
 		return rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String()
 	}
-	for _, p := range []string{"/", "/login", "/admin/nautico-ribera/estudiantes", "/l/K7Q2X9PM", "/g/nautico-ribera"} {
+	// Every public page a visitor (or Paddle's reviewer) can open directly: home, pricing, the school
+	// placeholder and the legal texts in both languages.
+	public := []string{"/", "/precios", "/escuela", "/terminos", "/privacidad", "/reembolsos", "/en/terms", "/en/privacy", "/en/refunds"}
+	for _, p := range append(public, "/login", "/admin/nautico-ribera/estudiantes", "/l/K7Q2X9PM", "/g/nautico-ribera") {
 		code, cc, body := get(p)
 		if code != 200 || cc != "no-cache" || !strings.Contains(body, "<html") {
 			t.Errorf("%s: %d %q", p, code, cc)
