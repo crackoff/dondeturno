@@ -31,7 +31,7 @@ export const privacyEs: LegalContent = {
           '**Estudiantes:** número de teléfono, nombre (como lo cargó la escuela), foto de perfil si la sumás, idioma elegido, estado (activo o en pausa) y sus reservas de clases.',
           '**Equipo de la escuela (administradores y profes):** teléfono y nombre; y, cuando esté disponible el registro de escuelas, el correo electrónico y los datos básicos de la cuenta de Google (nombre y correo) si se entra con Google.',
           '**La escuela:** nombre, link, país, zona horaria, color y, si paga por mostrarlo, su logo.',
-          '**Seguridad y funcionamiento:** los links de ingreso y las sesiones abiertas (de cada uno guardamos solo una huella, no el código; de las sesiones, además, el navegador y la fecha de último uso), un registro de los SMS enviados y de ciertas acciones de administración, y la dirección IP de las solicitudes, que usamos para frenar abusos.',
+          '**Seguridad y funcionamiento:** los links de ingreso y las sesiones abiertas (en la base de datos guardamos solo una huella del código, no el código; de las sesiones, además, el navegador y la fecha de último uso), la bandeja de salida de SMS (el texto de cada mensaje que enviamos, que incluye el link de ingreso, junto con el número de destino y el estado de la entrega), un registro de ciertas acciones de administración, y la dirección IP de las solicitudes, que usamos para frenar abusos.',
           '**Pagos:** el pago del logo lo procesa Paddle. Nosotros no vemos ni guardamos el número de tu tarjeta; recibimos de Paddle el estado de la suscripción y los datos mínimos para asociarla a tu escuela.',
         ],
         'No pedimos datos de salud, documentos de identidad, ubicación ni contactos de tu teléfono.',
@@ -73,7 +73,7 @@ export const privacyEs: LegalContent = {
         [
           'los links de ingreso, cuando vencen o a las 24 horas de usados;',
           'las sesiones, cuando vencen (tras 180 días sin uso);',
-          'los registros de SMS enviados, a los 30 días; los de SMS fallidos, a los 90 días.',
+          'la bandeja de salida de SMS, con el texto de cada mensaje y su link de ingreso: a los 30 días de enviado, o a los 90 días si el envío falló. El link en sí deja de funcionar a los 15 minutos (a los 7 días, si es una invitación) o cuando se usa;',
         ],
         `Si una escuela pide dar de baja su cuenta, o una persona pide que se borren sus datos, los borramos o anonimizamos en un máximo de ${DELETION_DAYS} días, salvo lo que la ley nos obligue a conservar (por ejemplo, registros de pagos). Las copias de seguridad se eliminan solas a los ${DELETION_DAYS} días.`,
       ],
@@ -91,7 +91,7 @@ export const privacyEs: LegalContent = {
       id: 'seguridad',
       title: 'Seguridad',
       body: [
-        'Usamos conexiones cifradas (HTTPS). De los códigos de ingreso y de las sesiones guardamos solo una huella (hash), no el código. Los servidores solo aceptan tráfico que pasa por Cloudflare. Las fotos de perfil se vuelven a procesar y se les quitan los datos ocultos. Ningún sistema es infalible; si hubiera un incidente que afecte tus datos, avisamos a quienes corresponda según la ley.',
+        'Usamos conexiones cifradas (HTTPS). De las sesiones y de los códigos de ingreso de nuestros registros de autenticación guardamos solo una huella (hash), no el código. En cambio, el texto de los SMS, que incluye el link de ingreso, queda en nuestra bandeja de salida hasta que se borra (ver «Cuánto tiempo los guardamos»); ese link se usa una sola vez y vence a los 15 minutos (a los 7 días, si es una invitación). Los servidores solo aceptan tráfico que pasa por Cloudflare. Las fotos de perfil se vuelven a procesar y se les quitan los datos ocultos. Ningún sistema es infalible; si hubiera un incidente que afecte tus datos, avisamos a quienes corresponda según la ley.',
       ],
     },
     {

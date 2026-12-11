@@ -73,6 +73,22 @@ describe('/ (signed out)', () => {
     await renderApp('/')
     expect(await screen.findByRole('heading', { level: 1, name: HERO })).toBeInTheDocument()
   })
+
+  it('sends an admin to the panel when /me recovers after a server error', async () => {
+    let calls = 0
+    const admin = meOf([member(11, 'admin', 'nautico-ribera', 'Náutico Ribera')])
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input !== '/api/v1/me') return json(404, { error: { code: 'not_found', message: 'not found' } })
+        calls += 1
+        return calls === 1 ? json(500, { error: { code: 'server_error', message: 'boom' } }) : json(200, admin)
+      }),
+    )
+    const router = await renderApp('/')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/nautico-ribera/horarios'))
+    expect(screen.queryByRole('heading', { name: 'Náutico Ribera' })).not.toBeInTheDocument()
+  })
 })
 
 describe('/ (signed in)', () => {

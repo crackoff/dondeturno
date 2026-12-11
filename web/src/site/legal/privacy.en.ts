@@ -32,7 +32,7 @@ export const privacyEn: LegalContent = {
           '**Students:** phone number, name (as entered by the school), profile photo if you add one, chosen language, status (active or on hold) and their class bookings.',
           '**School team (admins and teachers):** phone number and name; and, once school registration is available, the email address and basic Google account data (name and email) if they sign in with Google.',
           '**The school:** name, link, country, time zone, color and, if it pays to show it, its logo.',
-          '**Security and operation:** sign-in links and open sessions (for each we keep only a fingerprint, not the code; for sessions, also the browser and the date of last use), a record of the SMS sent and of certain admin actions, and the IP address of requests, which we use to stop abuse.',
+          '**Security and operation:** sign-in links and open sessions (in the database we keep only a fingerprint of the code, not the code itself; for sessions, also the browser and the date of last use), the SMS outbox (the text of each message we send, which includes the sign-in link, together with the destination number and the delivery status), a record of certain admin actions, and the IP address of requests, which we use to stop abuse.',
           '**Payments:** Paddle processes the logo payment. We do not see or store your card number; we receive from Paddle the status of the subscription and the minimum data needed to link it to your school.',
         ],
         'We do not ask for health data, identity documents, location or the contacts on your phone.',
@@ -74,7 +74,7 @@ export const privacyEn: LegalContent = {
         [
           'sign-in links, when they expire or 24 hours after being used;',
           'sessions, when they expire (after 180 days without use);',
-          'records of sent SMS, after 30 days; failed SMS, after 90 days.',
+          'the SMS outbox, with the text of each message and its sign-in link: 30 days after it is sent, or 90 days if sending failed. The link itself stops working after 15 minutes (7 days for an invitation) or once it is used;',
         ],
         `If a school asks to close its account, or a person asks for their data to be deleted, we delete or anonymize it within ${DELETION_DAYS} days at most, except for what the law requires us to keep (for example, payment records). Backups delete themselves after ${DELETION_DAYS} days.`,
       ],
@@ -92,7 +92,7 @@ export const privacyEn: LegalContent = {
       id: 'seguridad',
       title: 'Security',
       body: [
-        'We use encrypted connections (HTTPS). Of sign-in codes and sessions we keep only a fingerprint (hash), not the code. The servers only accept traffic that goes through Cloudflare. Profile photos are re-processed and their hidden metadata is removed. No system is infallible; if an incident affecting your data occurs, we notify those concerned as the law requires.',
+        'We use encrypted connections (HTTPS). Of sessions and of the sign-in codes in our authentication records we keep only a fingerprint (hash), not the code. The text of SMS messages, however, which includes the sign-in link, stays in our SMS outbox until it is deleted (see “How long we keep it”); that link is single-use and expires after 15 minutes (7 days for an invitation). The servers only accept traffic that goes through Cloudflare. Profile photos are re-processed and their hidden metadata is removed. No system is infallible; if an incident affecting your data occurs, we notify those concerned as the law requires.',
       ],
     },
     {
