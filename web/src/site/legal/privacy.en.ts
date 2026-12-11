@@ -14,7 +14,7 @@ export const privacyEn: LegalContent = {
       id: 'responsables',
       title: 'Who is responsible for the data',
       body: [
-        'This policy explains how personal data is handled in DondeTurno (dondeturno.app), under Uruguay’s Personal Data Protection Law 18,331 and, for schools and people in Argentina, Law 25,326.',
+        'This policy explains how personal data is handled in DondeTurno (dondeturno.app), under Uruguay’s Personal Data Protection Law 18.331 and, for schools and people in Argentina, Law 25.326.',
         'There are two different roles:',
         [
           '**The school is the controller (responsable)** of the data of its students and its team: it decides whom it registers and for what. This covers each person’s phone number, name, profile photo and bookings.',

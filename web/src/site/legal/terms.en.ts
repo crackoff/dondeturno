@@ -103,7 +103,7 @@ export const termsEn: LegalContent = {
         'The Service is provided “as is”, without warranties of any kind. We do not promise that it will always be available or free of errors, there is no agreed service level (SLA), and we have no obligation to provide support. We do not guarantee that SMS are delivered: they depend on the phone carriers.',
         'DondeTurno is only a booking tool. The classes, capacity, fees, facilities and safety of people are the responsibility of each school, which is the one dealing with its students. We are not a party to that relationship.',
         'Our total liability to a school for any claim related to the Service is limited to what that school has paid us in the last 12 months (zero, for schools that paid nothing), to the maximum extent permitted by the law of Uruguay.',
-        'None of this excludes or limits what the law does not allow to be excluded or limited: liability for wilful misconduct (dolo) or gross negligence (culpa grave), the rights that the consumer protection law (Law 17,250) gives to consumers, or the personal data protection obligations (Law 18,331).',
+        'None of this excludes or limits what the law does not allow to be excluded or limited: liability for wilful misconduct (dolo) or gross negligence (culpa grave), the rights that the consumer protection law (Law 17.250) gives to consumers, or the personal data protection obligations (Law 18.331).',
       ],
     },
     {
