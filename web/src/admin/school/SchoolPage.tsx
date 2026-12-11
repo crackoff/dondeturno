@@ -34,6 +34,7 @@ import {
 import { ColorSwatches } from '@/ui/ColorSwatches'
 import { AdminPageHeader } from '../AdminLayout'
 import {
+  SCHOOL_SAVED_KEY,
   useCancelLogo,
   useDeleteLogo,
   useLogoPortal,
@@ -63,6 +64,17 @@ export function SchoolPage(): ReactElement {
   const confirm = useConfirmFlow()
   const qc = useQueryClient()
   const state = school.data?.logo.state
+
+  useEffect(() => {
+    // Saved with a new link: the page was reloaded on the new address, so confirm here.
+    try {
+      if (sessionStorage.getItem(SCHOOL_SAVED_KEY) === null) return
+      sessionStorage.removeItem(SCHOOL_SAVED_KEY)
+    } catch {
+      return
+    }
+    toast(t('saved'), { tone: 'success' })
+  }, [])
 
   useEffect(
     () =>
@@ -236,7 +248,7 @@ function SchoolForm({ school, slug, formId, inlineSubmit, onSaved, onPendingChan
     }
     update.mutate(body, {
       onSuccess: (s) => {
-        if (s.gym.slug !== gym.slug) return // the page reloads on the new address
+        if (s.gym.slug !== gym.slug) return // the page reloads on the new address and confirms there
         toast(t('saved'), { tone: 'success' })
         onSaved?.()
       },

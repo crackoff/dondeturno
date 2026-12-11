@@ -332,6 +332,9 @@ function useSchoolDone(): (school: School) => Promise<void> {
   }
 }
 
+/** sessionStorage flag set before the reload that follows a link (slug) change. */
+export const SCHOOL_SAVED_KEY = 'dt.school.saved'
+
 export function useUpdateSchool(slug: string): UseMutationResult<School, Error, SchoolUpdate> {
   const done = useSchoolDone()
   return useMutation({
@@ -339,6 +342,12 @@ export function useUpdateSchool(slug: string): UseMutationResult<School, Error, 
     onSuccess: async (school) => {
       if (school.gym.slug !== slug) {
         // The URL, the route guard and the cached `/me` all carry the old slug: load the new address fresh.
+        // The page there shows the "saved" confirmation once (SCHOOL_SAVED_KEY).
+        try {
+          sessionStorage.setItem(SCHOOL_SAVED_KEY, '1')
+        } catch {
+          // storage off: the reload alone shows the new address
+        }
         window.location.assign(`/admin/${encodeURIComponent(school.gym.slug)}/escuela`)
         return
       }
