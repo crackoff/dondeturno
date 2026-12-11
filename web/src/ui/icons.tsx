@@ -250,14 +250,36 @@ export const IconExternal = (p: IconProps) => (
 )
 
 export const IconArrowRight = (p: IconProps) => (
-  <Svg {...p}>
+  <Svg strokeWidth={2.2} {...p}>
     <path d="M5 12h14M13 6l6 6-6 6" />
   </Svg>
 )
 
-export const IconClock = (p: IconProps) => (
+/** Infinity loop: the "Gratis para siempre" badge of the public page. */
+export const IconInfinity = (p: IconProps) => (
+  <Svg strokeWidth={2.2} {...p}>
+    <path d="M12 12c-2-2.7-4-4-6-4a4 4 0 0 0 0 8c2 0 4-1.3 6-4zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4z" />
+  </Svg>
+)
+
+export const IconPhone = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+    <path d="M11 18h2" />
+  </Svg>
+)
+
+/** Round "i"-style notice mark used by the legal-page banner. */
+export const IconNotice = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="9" />
+    <path d="M12 8v5M12 16.5v.5" />
+  </Svg>
+)
+
+export const IconClock = (p: IconProps) => (
+  <Svg strokeWidth={1.8} {...p}>
+    <circle cx="12" cy="12" r="8.5" />
     <path d="M12 7.5V12l3 2" />
   </Svg>
 )

@@ -1,16 +1,18 @@
 // The route tree. Each area keeps its routes in its own folder and exports one array:
 //   src/auth/routes.tsx      → authRoutes      (children of rootRoute)
 //   src/billing/routes.tsx   → billingRoutes   (children of rootRoute, lazy chunk)
+//   src/site/routes.tsx      → siteRoutes      (children of rootRoute: `/`, pricing, legal texts, school placeholder)
 //   src/student/routes.tsx   → studentRoutes   (children of authedRoute)
 //   src/admin/routes.tsx     → adminRoutes     (children of authedRoute, lazy chunk)
 //   src/platform/routes.tsx  → platformRoutes  (children of authedRoute, lazy chunk)
 // Adding a page inside an area means editing only that area's routes file, never this one.
 import type { QueryClient } from '@tanstack/react-query'
-import { createRouter } from '@tanstack/react-router'
+import { createRouter, type RouterHistory } from '@tanstack/react-router'
 import { adminRoutes } from '@/admin/routes'
 import { authRoutes } from '@/auth/routes'
 import { billingRoutes } from '@/billing/routes'
 import { platformRoutes } from '@/platform/routes'
+import { siteRoutes } from '@/site/routes'
 import { studentRoutes } from '@/student/routes'
 import { pageScrollerSelector, PendingScreen } from '@/ui'
 import { authedRoute, rootRoute } from './root'
@@ -19,12 +21,15 @@ import { ErrorScreen } from './screens'
 const routeTree = rootRoute.addChildren([
   ...authRoutes,
   ...billingRoutes,
+  ...siteRoutes,
   authedRoute.addChildren([...studentRoutes, ...adminRoutes, ...platformRoutes]),
 ])
 
-export function createAppRouter(queryClient: QueryClient) {
+/** `history` is only for tests (a memory history); the app uses the browser one. */
+export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
   return createRouter({
     routeTree,
+    history,
     context: { queryClient },
     defaultPreload: 'intent',
     // Data freshness is TanStack Query's job, so the router never caches loader results itself.

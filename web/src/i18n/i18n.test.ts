@@ -3,6 +3,8 @@ import { commonEn } from './common.en'
 import { commonEs } from './common.es'
 import { createT } from './core'
 import { formatAgendaDay, formatDate, formatDayShort, formatDuration, formatMonthYear, formatTime, formatWeekdayShort, dayKey } from './format'
+import { legalEn } from './legal.en'
+import { legalEs } from './legal.es'
 import { studentEn } from './student.en'
 import { studentEs } from './student.es'
 
@@ -26,6 +28,7 @@ describe('catalogs', () => {
   it('English catalogs have exactly the Spanish keys', () => {
     expect(Object.keys(commonEn).sort()).toEqual(Object.keys(commonEs).sort())
     expect(Object.keys(studentEn).sort()).toEqual(Object.keys(studentEs).sort())
+    expect(Object.keys(legalEn).sort()).toEqual(Object.keys(legalEs).sort())
   })
 })
 

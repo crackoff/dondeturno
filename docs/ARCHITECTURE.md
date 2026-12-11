@@ -28,6 +28,7 @@ Status: v1 architecture, 2026-12-08. Design: canvas "DondeTurno — Gym Registra
 | Dev tools | `sqlc`, `oapi-codegen` pinned as `tool` entries in `go.mod` and run with `go tool`; frontend deps in `web/node_modules`. Nothing installed system-wide |
 | Domain | `dondeturno.app` (registered on Cloudflare) |
 | Language | Student app: Spanish (Rioplatense) by default, English selectable in the Cuenta menu. Admin panel: Spanish (Rioplatense) only. Platform owner: English only |
+| Public site | A signed-out visitor sees a public page at `/` (what DondeTurno is, free forever, the price of the logo) with pricing and the legal texts at their own URLs; see §3 and §10. Same Go binary, same SPA, no separate site |
 
 ---
 
@@ -69,9 +70,13 @@ Single origin, gym chosen inside the app. One person can belong to several gyms 
 
 | URL | What |
 |---|---|
-| `https://dondeturno.app/` | Student app: calendar of the current gym |
+| `https://dondeturno.app/` | Signed in as a student: calendar of the current gym. Signed in as staff or platform owner: redirect to their panel. Signed out: the public page |
+| `https://dondeturno.app/precios` | Pricing on its own page (the URL given to Paddle) |
+| `https://dondeturno.app/escuela` | "Register / sign in to my school". School sign-in and registration are not built yet, so it shows an honest "opens soon" screen with the contact email |
+| `https://dondeturno.app/terminos`, `/privacidad`, `/reembolsos` | Terms, Privacy and Refund policy in Spanish (the text that controls) |
+| `https://dondeturno.app/en/terms`, `/en/privacy`, `/en/refunds` | The same three texts in English (a translation) |
 | `https://dondeturno.app/g/{gymSlug}` | Student app for a specific gym (deep link) |
-| `https://dondeturno.app/login` | Phone input screen |
+| `https://dondeturno.app/login` | Phone input screen (the student sign-in) |
 | `https://dondeturno.app/l/{code}` | SMS short link → redeems the login token |
 | `https://dondeturno.app/admin/{gymSlug}/…` | Admin panel: Horarios, Actividades, Estudiantes |
 | `https://dondeturno.app/platform/…` | Platform owner: gyms |
@@ -306,15 +311,25 @@ deploy/                       systemd units, run.sh template, Cloudflare notes
 
 | Item | Choice |
 |---|---|
-| App | One Vite SPA, three route trees: student `/`, admin `/admin/$slug`, platform `/platform` |
-| Code splitting | Admin and platform are lazy chunks; students download only the student part |
+| App | One Vite SPA, four route trees: public site (`/`, `/precios`, `/escuela`, legal texts), student (`/` when signed in, `/g/$slug`), admin `/admin/$slug`, platform `/platform` |
+| Code splitting | Admin and platform are lazy chunks; students download only the student part. The public page and the legal texts are lazy chunks too, so a signed-in student never downloads them |
 | Data | TanStack Query; booking and cancel update the cache optimistically and roll back on error |
 | Styles | Tailwind with the design's CSS variables (`--bg`, `--ac`, `--glass`…); light/dark from the system setting |
 | PWA | `vite-plugin-pwa`: manifest, home-screen icon, offline app shell (data still needs network) |
-| i18n | Student app: `es` (Rioplatense, default) and `en`; switch "Idioma / Language" in the Cuenta menu, saved with `PATCH /me` and in `localStorage`, so the login screen keeps the language after logout. Admin panel: Spanish only. Platform: English only. Messages in `web/src/i18n/student.es.ts`, `student.en.ts`, `admin.es.ts`, `platform.en.ts` through `t()`; API errors are codes, the SPA turns them into text. Dates and times through `Intl` (`es-UY` / `en`) in the gym's timezone |
+| i18n | Student app: `es` (Rioplatense, default) and `en`; switch "Idioma / Language" in the Cuenta menu, saved with `PATCH /me` and in `localStorage`, so the login screen keeps the language after logout. Admin panel: Spanish only. Platform: English only. Public page and `/escuela`: Spanish only (`site.es.ts`). Legal texts: Spanish and English, one URL per language (`legal.es.ts`, `legal.en.ts` for the layout texts, `src/site/legal/*` for the documents). Messages in `web/src/i18n/student.es.ts`, `student.en.ts`, `admin.es.ts`, `platform.en.ts` through `t()`; API errors are codes, the SPA turns them into text. Dates and times through `Intl` (`es-UY` / `en`) in the gym's timezone |
 | Phone input | Country dropdown 🇺🇾 +598 (default) / 🇦🇷 +54 / 🇧🇷 +55 next to the number field, on login and in admin/platform forms |
 | Photos | Resized in the browser to 512×512 JPEG before upload |
 | API types | Generated from `api/openapi.yaml` |
+
+### Public site (`web/src/site`)
+
+- `/` is one route for everybody. Its `beforeLoad` (`redirectHomeToPanel`) loads `/me`: staff and the platform owner go to their panel; students and signed-out visitors stay. The page then shows the student calendar when `/me` returned a user and the public page when it did not. Only a network error stops the page (offline PWA retry screen); any other failure of `/me` still shows the public page.
+- The public page follows `design/Public.dc.html` and `PublicMobile.dc.html` (one responsive component); `/precios` is its pricing section on a page of its own.
+- Every number in the public page and the legal texts comes from `web/src/site/config.ts` (price, SMS cap, notice periods, update date, seller line, contact email), so a change is made once.
+- A legal text is a typed object (`summary` + `sections` with ids), one per document and language, rendered by `LegalPage` in the layout of `design/Legal.dc.html`. Inline markup: `[label](url)`, `**bold**`, `` `code` ``. A test requires Spanish and English to have the same sections, in the same order, with the same paragraphs and lists, and every internal link to be a legal URL of the same language.
+- Spanish controls. The English page shows a translation notice that links to the Spanish page.
+- The sign-in screens (`/login`, "Revisá tus SMS", `/escuela`) show "Términos · Privacidad" in the screen's language (`src/app/LegalLinks.tsx`).
+- `web/index.html` carries a `<noscript>` summary with links to the pricing and legal pages, for crawlers and reviewers that do not run JavaScript. The pages themselves are rendered by the SPA (no server-side rendering).
 
 ### Brand assets
 
@@ -520,6 +535,20 @@ Decided 2026-12-08.
 | Domain | `dondeturno.app` |
 | Reminders (e.g. SMS the day before) | Not in v1 |
 | Markets | Uruguay first, Argentina later; phones from Uruguay, Argentina and Brazil at launch |
+
+### Public launch (decided 2026-12-10)
+
+| Topic | Decision |
+|---|---|
+| Free forever | All core functionality (schedules, bookings, students, team) is free forever, and the Terms say so. The Terms keep the right to shut the service down (with notice and a data export) and to cap SMS (today 10 per phone number in any 24 hours, `internal/sms/outbox.go`) |
+| Paid feature | Only one: showing the school's own logo. USD 79 per year before tax, with tax added on top in every country; written "USD 79 / año + IVA" in Spanish and "USD 79 / year + VAT" in English (`LOGO_PRICE_LABEL` in `web/src/site/config.ts`). Unlimited students, the same list price in Uruguay and Argentina. Auto-renewing yearly subscription. Purely cosmetic: no extra support, no SLA. When payment lapses the logo is hidden and the image is kept |
+| Payments | Paddle is the merchant of record: it sells, invoices, collects tax and handles refunds. The price excludes tax: Paddle adds the tax due in the buyer's country at checkout and shows the final amount before payment (22% IVA for Uruguay consumers; Paddle decides the rest). The Terms, the Refund policy and the public page say so |
+| Refunds | 14 days from the payment date (the first payment and each yearly renewal), requested through Paddle. "No refunds" is not allowed by Paddle: a seller refund policy must be 14 to 90 days (<https://developer.paddle.com/embedded-billing-partner-skills/.well-known/skills/draft-seller-policies/SKILL.md>). The window is `REFUND_DAYS` in `web/src/site/config.ts`; the Terms, the Refund policy and the public page read it. When a charge is refunded the logo is hidden and the image is kept |
+| Data roles | The school is the *responsable* and DondeTurno the *encargado* for student data (Ley 18.331). Sub-processors: Twilio (SMS), Cloudflare (hosting, R2), Paddle (payments); Google sign-in and an email sender will be added with school registration |
+| Liability | "As is", no warranty, no SLA, no support obligation; liability capped at the fees paid in the last 12 months (zero for free schools), to the maximum extent Uruguayan law allows. Wilful misconduct, gross negligence, consumer rights (Ley 17.250) and data-protection duties (Ley 18.331) are not excluded |
+| Law and language | Uruguayan law, courts of Montevideo. Spanish text controls; English is a translation. Launch countries: Uruguay and Argentina only |
+| Seller | A sole trader (Uruguayan *unipersonal*) under the brand krekov.ai, printed in the Terms as "Oleg Krekov (krekov.ai)". Public contact email: `hola@dondeturno.app` (Cloudflare Email Routing forwards it). A lawyer reviews the legal text later |
+| School registration | Not built. `/escuela` is where "Registrar mi escuela" and "Entrar a mi escuela" lead and shows "opens soon" until the registration and school sign-in screens exist; replace that route's component then |
 
 ---
 
