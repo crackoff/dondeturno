@@ -137,7 +137,7 @@ export function SchoolPage(): ReactElement {
   const logo = (
     <LogoCard
       school={data}
-      refresh={async () => (await school.refetch()).data}
+      refresh={async () => (await school.refetch({ throwOnError: true })).data}
       slug={slug}
       tz={membership.gym.timezone}
       mobile={!desktop}
@@ -449,7 +449,8 @@ function LogoCard({ school, refresh, slug, tz, mobile, confirming, confirm }: Lo
     try {
       // Fresh settings and checkout data first: another admin may have paid already, and the checkout data is
       // signed with the server's current secret.
-      const [cfg, fresh] = await Promise.all([config.refetch(), refresh()])
+      // throwOnError: a failed reload must not fall back to the cached (possibly stale) data.
+      const [cfg, fresh] = await Promise.all([config.refetch({ throwOnError: true }), refresh()])
       if (slugRef.current !== started) return
       const settings = cfg.data
       if (fresh?.logo.state === 'active') return // paid meanwhile: the card now shows it

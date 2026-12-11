@@ -587,10 +587,11 @@ checkout by itself. No sign-in is needed there.
    Older payloads never overwrite newer ones (`paddle_updated_at`). Events for unknown gyms are logged and acknowledged.
    The `customData` signature uses the webhook secret. A checkout signed with the old secret can no longer be linked
    to its gym, and its first subscription webhook may come after the checkout has closed. So before rotating the
-   secret, turn checkout off (unset `DT_PADDLE_CLIENT_TOKEN` and `DT_PADDLE_PRICE_ID`), wait a day and until every completed
+   secret, turn checkout off (unset `DT_PADDLE_CLIENT_TOKEN` and `DT_PADDLE_PRICE_ID`), wait until every completed
    purchase shows its logo (Paddle has delivered the subscription events), then rotate and turn checkout back on. The
-   Escuela page reloads its checkout data when "Pagar" is clicked, so only a checkout already on screen keeps the old
-   signature.
+   Escuela page reloads its checkout data when "Pagar" is clicked, so only a checkout already on screen, or one reopened
+   later from a Paddle checkout-recovery email, keeps the old signature. Such a purchase is logged as
+   `paddle webhook: subscription without a known gym` with its subscription id; link it to its school by hand.
 5. Answers 200 once stored; 5xx makes Paddle retry.
 
 **Manage and cancel.** "Administrar pago" asks the server for a customer portal link
