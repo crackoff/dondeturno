@@ -9,6 +9,15 @@ export const SITE_URL = 'https://dondeturno.app'
 /** The only paid item: showing the school's own logo. USD per year, same list price in Uruguay and Argentina. */
 export const LOGO_PRICE_USD = 79
 
+/**
+ * The price as it is written wherever it shows. It is before tax: Paddle adds the tax due in the buyer's country
+ * at checkout and shows it before payment.
+ */
+export const LOGO_PRICE_LABEL = {
+  es: `USD ${LOGO_PRICE_USD} / año + IVA`,
+  en: `USD ${LOGO_PRICE_USD} / year + VAT`,
+} as const
+
 /** SMS sent to one phone number in any 24 hours (internal/sms/outbox.go MaxPerPhonePerDay). */
 export const SMS_PER_NUMBER_PER_DAY = 10
 

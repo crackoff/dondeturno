@@ -1,11 +1,11 @@
 // Términos y condiciones (texto que rige). La traducción al inglés está en terms.en.ts: mismas secciones, mismos ids.
-import { CONTACT_EMAIL, DELETION_DAYS, LOGO_PRICE_USD, REFUND_DAYS, SELLER, SHUTDOWN_NOTICE_DAYS, SMS_PER_NUMBER_PER_DAY, TERMS_NOTICE_DAYS } from '../config'
+import { CONTACT_EMAIL, DELETION_DAYS, LOGO_PRICE_LABEL, REFUND_DAYS, SELLER, SHUTDOWN_NOTICE_DAYS, SMS_PER_NUMBER_PER_DAY, TERMS_NOTICE_DAYS } from '../config'
 import type { LegalContent } from './types'
 
 export const termsEs: LegalContent = {
   summary: [
     'DondeTurno es gratis para siempre, para las escuelas y para sus estudiantes.',
-    `Lo único pago es mostrar el logo de tu escuela: USD ${LOGO_PRICE_USD} por año, es opcional y no incluye soporte. Podés pedir el reembolso de cada pago dentro de los ${REFUND_DAYS} días, según la [política de reembolsos](/reembolsos).`,
+    `Lo único pago es mostrar el logo de tu escuela: ${LOGO_PRICE_LABEL.es}, es opcional y no incluye soporte. Podés pedir el reembolso de cada pago dentro de los ${REFUND_DAYS} días, según la [política de reembolsos](/reembolsos).`,
     'El pago del logo se hace con Paddle, que es quien vende y factura.',
   ],
   sections: [
@@ -52,12 +52,12 @@ export const termsEs: LegalContent = {
       id: 'logo',
       title: 'Logo de la escuela: pago opcional',
       body: [
-        `Lo único que se paga es mostrar el logo propio de tu escuela en la app de tus estudiantes. Cuesta USD ${LOGO_PRICE_USD} por año, para una escuela, con estudiantes ilimitados. El precio de lista es el mismo en Uruguay y en Argentina. Es opcional: sin el logo, tus estudiantes ven un ícono con las iniciales de tu escuela y todo lo demás funciona igual.`,
+        `Lo único que se paga es mostrar el logo propio de tu escuela en la app de tus estudiantes. Cuesta ${LOGO_PRICE_LABEL.es}, para una escuela, con estudiantes ilimitados. El precio no incluye impuestos. El precio de lista es el mismo en Uruguay y en Argentina. Es opcional: sin el logo, tus estudiantes ven un ícono con las iniciales de tu escuela y todo lo demás funciona igual.`,
         'Es solo estético: no agrega funciones, no incluye soporte, ni atención prioritaria, ni niveles de servicio.',
         'Es una suscripción anual con renovación automática: se cobra por adelantado una vez al año y se renueva sola cada año, al mismo precio de lista vigente, hasta que la canceles. Podés cancelarla cuando quieras con Paddle, desde los correos de tu compra, o escribiéndonos; la cancelación evita la renovación siguiente y el logo sigue visible hasta que termina el año ya pagado. Si cambiamos el precio, avisamos con anticipación y el nuevo precio rige desde la renovación siguiente.',
         'Si el pago vence o se cancela, el logo deja de mostrarse y vuelven las iniciales. La imagen que subiste se conserva, así que si volvés a pagar se muestra de nuevo. Todo lo demás sigue siendo gratis.',
         'La venta, el cobro y la facturación los hace Paddle. Nuestro proceso de pedido lo realiza nuestro revendedor en línea Paddle.com. Paddle.com es el Merchant of Record (vendedor registrado) de todos nuestros pedidos. Paddle atiende todas las consultas de los clientes sobre pagos y se ocupa de las devoluciones. Al comprar también aceptás los [términos para compradores de Paddle](https://www.paddle.com/legal/checkout-buyer-terms).',
-        'Según el país desde el que pagues, Paddle puede sumar impuestos al precio durante el pago. El importe final se muestra antes de confirmar la compra.',
+        'El precio no incluye impuestos. Al pagar, Paddle suma el impuesto que corresponda en el país del comprador (por ejemplo, el IVA) y muestra el importe final, con el impuesto incluido, antes de que confirmes la compra.',
         `Podés pedir el reembolso completo de cada pago, el primero o una renovación, dentro de los ${REFUND_DAYS} días de haberlo hecho, a través de Paddle. Los reembolsos se rigen por la [política de reembolsos](/reembolsos).`,
       ],
     },

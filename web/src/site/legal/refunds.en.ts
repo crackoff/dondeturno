@@ -1,11 +1,11 @@
 // Refund Policy, English translation of refunds.es.ts (the Spanish text is the one that governs).
 // Same sections, same ids, same order and same kind of blocks as the Spanish file.
-import { CONTACT_EMAIL, LOGO_PRICE_USD, REFUND_DAYS } from '../config'
+import { CONTACT_EMAIL, LOGO_PRICE_LABEL, REFUND_DAYS } from '../config'
 import type { LegalContent } from './types'
 
 export const refundsEn: LegalContent = {
   summary: [
-    `The only paid thing in DondeTurno is your school’s logo: USD ${LOGO_PRICE_USD} per year. Everything else is free.`,
+    `The only paid thing in DondeTurno is your school’s logo: ${LOGO_PRICE_LABEL.en}. Everything else is free.`,
     `You can ask for a full refund of a charge within ${REFUND_DAYS} days of paying it.`,
     'Refunds are handled by Paddle, which sells and invoices the logo.',
   ],
@@ -14,7 +14,7 @@ export const refundsEn: LegalContent = {
       id: 'alcance',
       title: 'What this covers',
       body: [
-        `This policy applies to the only payment in DondeTurno: the annual subscription to show your school’s logo (USD ${LOGO_PRICE_USD} per year, plus any taxes that apply in your country). Everything else in DondeTurno is free and has nothing to refund.`,
+        `This policy applies to the only payment in DondeTurno: the annual subscription to show your school’s logo (${LOGO_PRICE_LABEL.en}). The price does not include taxes: Paddle adds the tax due in the buyer’s country at checkout and shows it before you confirm the purchase. Everything else in DondeTurno is free and has nothing to refund.`,
         'Payment, invoicing and refunds are handled by Paddle.com, which is the Merchant of Record for our orders.',
       ],
     },

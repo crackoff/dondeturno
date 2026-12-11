@@ -4,7 +4,7 @@ import { legalEs } from '@/i18n/legal.es'
 import { siteEs } from '@/i18n/site.es'
 import { LOCALES, type Locale } from '@/i18n/core'
 import { LEGAL_DOCS, LEGAL_PATHS, legalPath, type LegalDoc } from '@/lib/legalPaths'
-import { CONTACT_EMAIL, LEGAL_UPDATED, LOGO_PRICE_USD, PENDING_OWNER, REFUND_DAYS, SELLER, SMS_PER_NUMBER_PER_DAY } from '../config'
+import { CONTACT_EMAIL, LEGAL_UPDATED, LOGO_PRICE_LABEL, LOGO_PRICE_USD, PENDING_OWNER, REFUND_DAYS, SELLER, SMS_PER_NUMBER_PER_DAY } from '../config'
 import { formatLegalDate } from './date'
 import { LEGAL_CONTENT } from './index'
 import { parseInline } from './parseInline'
@@ -164,9 +164,27 @@ describe('date', () => {
 })
 
 describe('the public page and the legal pages agree on the price', () => {
-  it('prints the same price everywhere', () => {
+  it('writes the price before tax, with the tax on top', () => {
+    expect(LOGO_PRICE_LABEL.es).toBe('USD 79 / año + IVA')
+    expect(LOGO_PRICE_LABEL.en).toBe('USD 79 / year + VAT')
+  })
+
+  it('prints the same price on the public page', () => {
     expect(siteEs['logo.price']).toBe(`USD ${LOGO_PRICE_USD}`)
-    expect(siteEs['meta.pricingDescription']).toContain(`USD ${LOGO_PRICE_USD}`)
+    expect(`${siteEs['logo.price']} ${siteEs['logo.perYear']}`).toBe(LOGO_PRICE_LABEL.es)
+    expect(siteEs['meta.pricingDescription']).toContain(LOGO_PRICE_LABEL.es)
+  })
+
+  it.each(LOCALES)('%s: the Terms and the Refund policy print the price label and say it excludes tax', (lang) => {
+    for (const doc of ['terms', 'refunds'] as const) {
+      const t = text(lang, doc)
+      expect(t, `${lang}/${doc}`).toContain(LOGO_PRICE_LABEL[lang])
+      expect(t, `${lang}/${doc}`).toMatch(lang === 'es' ? /El precio no incluye impuestos/ : /The price does not include taxes/)
+    }
+  })
+
+  it.each(LOCALES)('%s: the Terms say Paddle adds the tax and shows it before payment', (lang) => {
+    expect(text(lang, 'terms')).toMatch(lang === 'es' ? /Paddle suma el impuesto que corresponda en el país del comprador/ : /Paddle adds the tax due in the buyer’s country/)
   })
 })
 

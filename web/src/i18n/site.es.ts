@@ -1,6 +1,6 @@
 // Public page (/, /precios) and school sign-in placeholder (/escuela). Spanish only, like the admin panel.
 // The page follows design/Public.dc.html (desktop) and design/PublicMobile.dc.html (phone).
-import { LOGO_PRICE_USD, REFUND_DAYS } from '@/site/config'
+import { LOGO_PRICE_LABEL, LOGO_PRICE_USD, REFUND_DAYS } from '@/site/config'
 
 export const siteEs = {
   'meta.title': 'DondeTurno · Agenda de clases para gimnasios y escuelas',
@@ -8,7 +8,7 @@ export const siteEs = {
     'DondeTurno es la agenda de clases para gimnasios y escuelas deportivas: tus estudiantes reservan desde el celular. Gratis para siempre, para escuelas de Uruguay y Argentina.',
 
   'meta.pricingTitle': 'Precios · DondeTurno',
-  'meta.pricingDescription': `DondeTurno es gratis para siempre. Lo único pago, y opcional, es mostrar el logo de tu escuela: USD ${LOGO_PRICE_USD} por año, estudiantes ilimitados.`,
+  'meta.pricingDescription': `DondeTurno es gratis para siempre. Lo único pago, y opcional, es mostrar el logo de tu escuela: ${LOGO_PRICE_LABEL.es}, estudiantes ilimitados.`,
 
   'nav.student': 'Soy estudiante',
   'nav.signIn': 'Entrar a mi escuela',
@@ -54,10 +54,10 @@ export const siteEs = {
   'logo.optional': 'Opcional',
   'logo.title': 'El logo de tu escuela',
   'logo.price': `USD ${LOGO_PRICE_USD}`,
-  'logo.perYear': '/ año',
+  'logo.perYear': '/ año + IVA',
   'logo.example': 'Ejemplo de logo',
   'logo.text': 'Tus estudiantes ven un ícono con las iniciales de tu escuela. Si querés, podés mostrar tu logo en su lugar.',
-  'logo.tax': 'Estudiantes ilimitados. Los impuestos pueden sumarse al pagar, según el país.',
+  'logo.tax': 'Estudiantes ilimitados. El precio no incluye impuestos: Paddle suma el que corresponda en tu país al pagar y te lo muestra antes de confirmar.',
   'logo.fact.cosmetic': 'Es solo estético: no agrega funciones.',
   'logo.fact.support': 'No incluye soporte.',
   'logo.fact.renewal': 'Suscripción anual: se renueva sola cada año hasta que la canceles.',

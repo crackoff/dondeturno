@@ -1,10 +1,10 @@
 // Política de reembolsos (texto que rige). La traducción al inglés está en refunds.en.ts: mismas secciones, mismos ids.
-import { CONTACT_EMAIL, LOGO_PRICE_USD, REFUND_DAYS } from '../config'
+import { CONTACT_EMAIL, LOGO_PRICE_LABEL, REFUND_DAYS } from '../config'
 import type { LegalContent } from './types'
 
 export const refundsEs: LegalContent = {
   summary: [
-    `Lo único que se paga en DondeTurno es el logo de tu escuela: USD ${LOGO_PRICE_USD} por año. Todo lo demás es gratis.`,
+    `Lo único que se paga en DondeTurno es el logo de tu escuela: ${LOGO_PRICE_LABEL.es}. Todo lo demás es gratis.`,
     `Podés pedir el reembolso completo de un cobro dentro de los ${REFUND_DAYS} días de haberlo pagado.`,
     'Los reembolsos los gestiona Paddle, que es quien vende y factura.',
   ],
@@ -13,7 +13,7 @@ export const refundsEs: LegalContent = {
       id: 'alcance',
       title: 'A qué se aplica',
       body: [
-        `Esta política se aplica al único pago de DondeTurno: la suscripción anual para mostrar el logo de tu escuela (USD ${LOGO_PRICE_USD} por año, más los impuestos que correspondan según tu país). Todo lo demás en DondeTurno es gratuito y no tiene nada para reembolsar.`,
+        `Esta política se aplica al único pago de DondeTurno: la suscripción anual para mostrar el logo de tu escuela (${LOGO_PRICE_LABEL.es}). El precio no incluye impuestos: Paddle suma el impuesto que corresponda en el país del comprador al pagar y lo muestra antes de que confirmes la compra. Todo lo demás en DondeTurno es gratuito y no tiene nada para reembolsar.`,
         'El pago, la facturación y los reembolsos los hace Paddle.com, que es el Merchant of Record (vendedor registrado) de nuestros pedidos.',
       ],
     },
