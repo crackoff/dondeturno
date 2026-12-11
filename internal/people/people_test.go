@@ -400,7 +400,7 @@ func TestStaff(t *testing.T) {
 	nat, e164 := newPhone()
 	var sm api.StaffMember
 	env.Do("POST", f.base+"/staff", map[string]any{"full_name": "Pablo Ortiz", "phone": phone(nat), "role": "teacher"}, f.admin).Expect(t, 201).JSON(t, &sm)
-	if sm.Role != "teacher" || sm.Phone != e164 || sm.IsMe || sm.InvitedAt == nil {
+	if sm.Role != "teacher" || sm.Phone == nil || *sm.Phone != e164 || sm.Email != nil || sm.IsMe || sm.InvitedAt == nil {
 		t.Fatalf("created %+v", sm)
 	}
 	if _, body, _ := lastSMS(t, env.DB, e164); !strings.Contains(body, "te sumó como profe") {

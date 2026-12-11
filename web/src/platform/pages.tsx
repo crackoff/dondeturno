@@ -10,8 +10,8 @@ import { platformT as t } from '@/i18n/platform'
 import { platformEn } from '@/i18n/platform.en'
 import { cx } from '@/lib/cx'
 import { initials } from '@/lib/initials'
-import { panelLinks } from '@/lib/session'
-import { COUNTRIES, countryInfo, formatPhone, isCountryCode, type CountryCode } from '@/lib/phone'
+import { contactLine, panelLinks } from '@/lib/session'
+import { COUNTRIES, countryInfo, isCountryCode, type CountryCode } from '@/lib/phone'
 import { ColorSwatches, PALETTE, type PaletteKey } from '@/ui/ColorSwatches'
 import {
   Alert,
@@ -45,7 +45,19 @@ import {
   type StatusTone,
 } from '@/ui'
 import { useCreateGym, usePlatformGyms, useSetGymSuspended, useUpdateGym, type PlatformGym } from './api'
-import { defaultTimezone, gymStatusKind, isValidSlug, slugify, timezoneLabel, timezoneOptions, type GymStatusKind } from './lib/gym'
+import {
+  defaultTimezone,
+  gymStatusKind,
+  isNewSelfGym,
+  isValidSlug,
+  matchesGymFilter,
+  shortDay,
+  slugify,
+  timezoneLabel,
+  timezoneOptions,
+  type GymFilter,
+  type GymStatusKind,
+} from './lib/gym'
 
 export function PlatformLayout(): ReactElement {
   useDocumentLang('en')
@@ -93,7 +105,7 @@ export function PlatformLayout(): ReactElement {
         <SidebarPerson
           avatar={<Avatar name="DondeTurno" size={36} />}
           name={t('owner')}
-          sub={formatPhone(me.user.phone)}
+          sub={contactLine(me.user)}
           action={
             <IconButton label={t('logout')} disabled={logout.isPending} onClick={() => logout.mutate()}>
               <IconLogout size={18} />
@@ -126,7 +138,8 @@ const COLOR_NAMES: Record<PaletteKey, string> = {
   gray: t('color.gray'),
 }
 
-const COLUMNS = 'minmax(230px, 2.2fr) 1.8fr 0.9fr 0.8fr 1fr 56px'
+// The board's Logo column comes with the paid logo; until then: gym, admins, students, status.
+const COLUMNS = 'minmax(210px, 2.1fr) minmax(0, 1.8fr) minmax(0, 0.9fr) minmax(0, 1fr) 56px'
 
 function usePlatformErrorText(): (err: unknown) => string {
   return useApiErrorText(platformEn, 'en')
@@ -136,7 +149,7 @@ export function adminsText(g: PlatformGym): string {
   if (g.admins.length === 0) return t('gyms.noAdmins')
   return g.admins
     .map((a) => {
-      const who = a.full_name.trim() || formatPhone(a.phone)
+      const who = a.full_name.trim() || contactLine(a)
       return a.first_login_at ? who : t('gyms.pending', { who })
     })
     .join(', ')
@@ -174,8 +187,14 @@ function LoadState({ error, onRetry }: { error?: unknown; onRetry: () => void })
 export function GymsPage(): ReactElement {
   const gyms = usePlatformGyms()
   const [editingId, setEditingId] = useState<number | null>(null)
-  const list = [...(gyms.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
-  const editing = list.find((g) => g.id === editingId)
+  const [filter, setFilter] = useState<GymFilter>('all')
+  const all = [...(gyms.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  const list = all.filter((g) => matchesGymFilter(g, filter))
+  const editing = all.find((g) => g.id === editingId)
+  const filters: { key: GymFilter; label: string }[] = [
+    { key: 'all', label: t('gyms.filter.all', { n: all.length }) },
+    { key: 'self', label: t('gyms.filter.self', { n: all.filter((g) => matchesGymFilter(g, 'self')).length }) },
+  ]
 
   const newGym = (): void => {
     setEditingId(null)
@@ -197,53 +216,84 @@ export function GymsPage(): ReactElement {
         <section aria-label={t('gyms.list')} className="min-w-0 flex-[999_1_600px] overflow-hidden rounded-2xl border border-bd bg-sf">
           {gyms.isPending || gyms.isError ? (
             <LoadState error={gyms.error} onRetry={() => void gyms.refetch()} />
-          ) : list.length === 0 ? (
+          ) : all.length === 0 ? (
             <EmptyState icon={<IconBuilding size={28} />} title={t('gyms.empty.title')}>
               {t('gyms.empty.text')}
             </EmptyState>
           ) : (
-            <div className="overflow-x-auto">
-              <div className="min-w-[720px]">
-                <div className="grid h-11 items-center gap-3 pr-2 pl-4 text-xs font-semibold text-tx3" style={{ gridTemplateColumns: COLUMNS }}>
-                  <span>{t('gyms.col.gym')}</span>
-                  <span>{t('gyms.col.admins')}</span>
-                  <span>{t('gyms.col.students')}</span>
-                  <span>{t('gyms.col.schedules')}</span>
-                  <span>{t('gyms.col.status')}</span>
-                  <span />
-                </div>
-                {list.map((g) => {
-                  const st = STATUS[gymStatusKind(g)]
-                  const c = countryInfo(isCountryCode(g.country) ? g.country : 'UY')
-                  return (
-                    <div
-                      key={g.id}
-                      className={cx('grid items-center gap-3 border-t border-bd py-2 pr-2 pl-4 text-sm', g.id === editingId && 'bg-acs')}
-                      style={{ gridTemplateColumns: COLUMNS }}
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <GymBadge g={g} />
-                        <span className="min-w-0">
-                          <span className="block truncate font-semibold">{g.name}</span>
-                          <span className="block truncate text-xs text-tx3">
-                            {c.flag} {c.name.en} · dondeturno.app/g/{g.slug}
+            <>
+              <div role="group" aria-label={t('gyms.filters')} className="flex flex-wrap items-center gap-1.5 border-b border-bd px-4 py-3.5">
+                {filters.map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    aria-pressed={f.key === filter}
+                    onClick={() => setFilter(f.key)}
+                    className={cx(
+                      'h-9 rounded-[18px] px-3 text-[13px] font-semibold',
+                      f.key === filter ? 'border-0 bg-tx text-bg' : 'border border-bd bg-sf text-tx2',
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <div className="overflow-x-auto">
+                <div className="min-w-[680px]">
+                  <div className="grid h-10 items-center gap-3 pr-2 pl-4 text-xs font-semibold text-tx3" style={{ gridTemplateColumns: COLUMNS }}>
+                    <span>{t('gyms.col.gym')}</span>
+                    <span>{t('gyms.col.admins')}</span>
+                    <span>{t('gyms.col.students')}</span>
+                    <span>{t('gyms.col.status')}</span>
+                    <span />
+                  </div>
+                  {list.map((g) => {
+                    const st = STATUS[gymStatusKind(g)]
+                    const c = countryInfo(isCountryCode(g.country) ? g.country : 'UY')
+                    return (
+                      <div
+                        key={g.id}
+                        className={cx('grid items-center gap-3 border-t border-bd py-2 pr-2 pl-4 text-sm', g.id === editingId && 'bg-acs')}
+                        style={{ gridTemplateColumns: COLUMNS }}
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <GymBadge g={g} />
+                          <span className="min-w-0">
+                            <span className="flex min-w-0 items-center gap-1.5 font-semibold">
+                              <span className="truncate">{g.name}</span>
+                              {isNewSelfGym(g) && (
+                                <span className="shrink-0 rounded-lg bg-acs px-[7px] py-px text-[11px] font-semibold text-ac">{t('gyms.newBadge')}</span>
+                              )}
+                            </span>
+                            <span className="block truncate text-xs text-tx3">
+                              {c.flag} {c.name.en} · /g/{g.slug}
+                            </span>
                           </span>
                         </span>
-                      </span>
-                      <span className="text-[13px] leading-[1.4] text-tx2">{adminsText(g)}</span>
-                      <span className="text-tx2 tabular-nums">{g.student_count}</span>
-                      <span className="text-tx2 tabular-nums">{g.schedule_count}</span>
-                      <span>
-                        <StatusPill tone={st.tone}>{st.label()}</StatusPill>
-                      </span>
-                      <IconButton label={t('gyms.moreAria', { name: g.name })} onClick={() => setEditingId(g.id)}>
-                        <IconMore size={18} />
-                      </IconButton>
-                    </div>
-                  )
-                })}
+                        <span className="min-w-0">
+                          <span className="block text-[13px] leading-[1.4] [overflow-wrap:anywhere] text-tx2">{adminsText(g)}</span>
+                          <span className="block truncate text-xs text-tx3">
+                            {g.origin === 'self'
+                              ? t('gyms.origin.self', { date: shortDay(g.created_at, g.timezone) })
+                              : t('gyms.origin.platform', { date: shortDay(g.created_at, g.timezone) })}
+                          </span>
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-tx2 tabular-nums">{g.student_count}</span>
+                          <span className="block text-xs whitespace-nowrap text-tx3">{t('gyms.schedules', { n: g.schedule_count })}</span>
+                        </span>
+                        <span>
+                          <StatusPill tone={st.tone}>{st.label()}</StatusPill>
+                        </span>
+                        <IconButton label={t('gyms.moreAria', { name: g.name })} onClick={() => setEditingId(g.id)}>
+                          <IconMore size={18} />
+                        </IconButton>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            </>
           )}
         </section>
 
@@ -489,7 +539,7 @@ function GymForm({ gym, onDone }: { gym?: PlatformGym; onDone: () => void }): Re
                 <li key={a.membership_id} className="flex items-center gap-2.5 text-sm">
                   <Avatar name={a.full_name || '?'} size={28} />
                   <span className="min-w-0 flex-1 truncate">{a.full_name || t('admins.noName')}</span>
-                  <span className="text-xs text-tx3 tabular-nums">{formatPhone(a.phone)}</span>
+                  <span className="truncate text-xs text-tx3 tabular-nums">{contactLine(a)}</span>
                 </li>
               ))}
             </ul>
@@ -623,7 +673,7 @@ export function AdminsPage(): ReactElement {
                       {a.full_name || t('admins.noName')}
                     </span>
                   </span>
-                  <span className="whitespace-nowrap text-tx2 tabular-nums">{formatPhone(a.phone)}</span>
+                  <span className="truncate whitespace-nowrap text-tx2 tabular-nums">{contactLine(a)}</span>
                   <span className="flex min-w-0 items-center gap-2.5">
                     <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: g.color }} />
                     <span className="truncate text-tx2">{g.name}</span>

@@ -1,5 +1,6 @@
 // Where a person goes after signing in, and which memberships they have.
 import type { Me, Membership, Role } from '@/api/types'
+import { formatPhone } from './phone'
 
 const AFTER_LOGIN_KEY = 'dt.afterLogin'
 const LAST_GYM_KEY = 'dt.gym'
@@ -7,7 +8,13 @@ const LAST_GYM_KEY = 'dt.gym'
 /** Only same-origin app paths; never the auth pages themselves. */
 export function isSafeAppPath(path: unknown): path is string {
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return false
-  return !(path === '/login' || path.startsWith('/login?') || path.startsWith('/l/'))
+  return !(
+    path === '/login' ||
+    path.startsWith('/login?') ||
+    path.startsWith('/l/') ||
+    path === '/escuela' ||
+    path.startsWith('/escuela?')
+  )
 }
 
 /**
@@ -102,11 +109,23 @@ export function defaultStudentMembership(me: Me): Membership | undefined {
   )
 }
 
-/** Start page for a person: student calendar, else their admin panel, else the platform. */
+/** Where school registration lives (signed in with Google or an email link, no school yet). */
+export const SCHOOL_REGISTER_PATH = '/escuela/nueva'
+
+/**
+ * Start page for a person: student calendar, else their admin panel, else the platform. Someone who
+ * signed in by email or Google and has no school yet goes to the registration form.
+ */
 export function homePath(me: Me): string {
   if (me.memberships.some((m) => m.role === 'student')) return '/'
   const staff = me.memberships.find((m) => m.role === 'admin') ?? me.memberships.find((m) => m.role === 'teacher')
   if (staff) return `/admin/${encodeURIComponent(staff.gym.slug)}/horarios`
   if (me.user.is_platform_owner) return '/platform'
+  if (me.user.email && me.memberships.length === 0) return SCHOOL_REGISTER_PATH
   return '/'
+}
+
+/** How to reach a person, for the line under their name: the phone, or the sign-in email of school staff. */
+export function contactLine(user: { phone: string | null; email: string | null }): string {
+  return user.phone ? formatPhone(user.phone) : (user.email ?? '')
 }

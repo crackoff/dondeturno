@@ -65,14 +65,14 @@ FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = ? AND m.role = 'student'
   AND (? IS NULL OR m.full_name LIKE ?
-       OR u.phone_e164 LIKE ? OR u.phone_e164 LIKE ?)
+       OR u.phone_e164 LIKE CAST(? AS CHAR) OR u.phone_e164 LIKE CAST(? AS CHAR))
 `
 
 type PeopleCountStudentsParams struct {
 	GymID      uint64
 	NameLike   sql.NullString
-	PhoneLike  string
-	PhoneLike2 string
+	PhoneLike  interface{}
+	PhoneLike2 interface{}
 }
 
 type PeopleCountStudentsRow struct {
@@ -195,7 +195,7 @@ func (q *Queries) PeopleDeleteMembership(ctx context.Context, arg PeopleDeleteMe
 }
 
 const peopleGetStudent = `-- name: PeopleGetStudent :one
-SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, u.phone_e164, u.photo_key, u.last_login_at
+SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, COALESCE(u.phone_e164, '') AS phone_e164, u.photo_key, u.last_login_at
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = ? AND m.id = ? AND m.role = 'student'
@@ -263,13 +263,13 @@ func (q *Queries) PeopleGetStudentForUpdate(ctx context.Context, arg PeopleGetSt
 
 const peopleListStudents = `-- name: PeopleListStudents :many
 
-SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, u.phone_e164, u.photo_key, u.last_login_at
+SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, COALESCE(u.phone_e164, '') AS phone_e164, u.photo_key, u.last_login_at
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = ? AND m.role = 'student'
   AND (? IS NULL OR m.status = ?)
   AND (? IS NULL OR m.full_name LIKE ?
-       OR u.phone_e164 LIKE ? OR u.phone_e164 LIKE ?)
+       OR u.phone_e164 LIKE CAST(? AS CHAR) OR u.phone_e164 LIKE CAST(? AS CHAR))
 ORDER BY m.full_name, m.id
 LIMIT ? OFFSET ?
 `
@@ -278,8 +278,8 @@ type PeopleListStudentsParams struct {
 	GymID      uint64
 	Status     NullMembershipsStatus
 	NameLike   sql.NullString
-	PhoneLike  string
-	PhoneLike2 string
+	PhoneLike  interface{}
+	PhoneLike2 interface{}
 	Limit      int32
 	Offset     int32
 }

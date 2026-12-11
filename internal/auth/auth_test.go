@@ -95,7 +95,7 @@ func TestLoginFlow(t *testing.T) {
 	}
 	var me api.Me
 	res.JSON(t, &me)
-	if me.User.Id != int64(u.ID) || me.User.Phone != e164 || me.User.PhotoUrl != nil || me.User.Locale != "es" || me.User.IsPlatformOwner {
+	if me.User.Id != int64(u.ID) || me.User.Phone == nil || *me.User.Phone != e164 || me.User.Email != nil || me.User.EmailVerified || me.User.PhotoUrl != nil || me.User.Locale != "es" || me.User.IsPlatformOwner {
 		t.Fatalf("bad me.user %+v", me.User)
 	}
 	if len(me.Memberships) != 1 || me.Memberships[0].Role != "student" || me.Memberships[0].Status != "active" ||
@@ -288,7 +288,7 @@ func TestConcurrentInvites(t *testing.T) {
 			go func(i int) {
 				defer wg.Done()
 				errs[i] = database.InTx(ctx, env.DB, func(_ *sql.Tx, q *store.Queries) error {
-					_, err := env.Auth.IssueInvite(ctx, q, auth.Invite{UserID: users[i].ID, Phone: users[i].PhoneE164, GymID: g.ID, GymName: g.Name, Role: "student"})
+					_, err := env.Auth.IssueInvite(ctx, q, auth.Invite{UserID: users[i].ID, Phone: users[i].PhoneE164.String, GymID: g.ID, GymName: g.Name, Role: "student"})
 					return err
 				})
 			}(i)

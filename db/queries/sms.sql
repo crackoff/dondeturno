@@ -1,5 +1,11 @@
 -- name: EnqueueSMS :execlastid
-INSERT INTO sms_outbox (phone_e164, body, next_attempt_at, created_at) VALUES (?, ?, ?, ?);
+-- gym_id: the gym that sends an invite (NULL for sign-in links).
+INSERT INTO sms_outbox (gym_id, phone_e164, body, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?);
+
+-- name: CountRecentInvitesForGym :one
+-- Invite SMS a gym queued or sent since a time (failed ones excluded). Daily cap per school.
+SELECT COUNT(*) FROM sms_outbox
+WHERE gym_id = sqlc.arg(gym_id) AND created_at > sqlc.arg(since) AND status <> 'failed';
 
 -- name: CountRecentSMSForPhone :one
 -- Messages queued or sent to a phone since a time (failed ones never reached it). Daily cap.

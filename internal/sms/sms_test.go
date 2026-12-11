@@ -3,6 +3,7 @@ package sms_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -236,5 +237,33 @@ func TestTexts(t *testing.T) {
 	}
 	if got := sms.LoginText("es", "L"); got != "Tu link para entrar a DondeTurno: L Vence en 15 minutos." {
 		t.Fatal(got)
+	}
+}
+
+func TestInviteGymDailyCap(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	q := store.New(db)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	g := testdb.Gym(t, db, "cap-a", "Cap A")
+	other := testdb.Gym(t, db, "cap-b", "Cap B")
+	phone := func(i int) string { return fmt.Sprintf("+59899%06d", 500000+i) }
+	for i := range sms.MaxInvitesPerGymPerDay {
+		if err := sms.EnqueueInvite(ctx, q, g.ID, phone(i), "invite", now); err != nil {
+			t.Fatalf("invite %d: %v", i, err)
+		}
+	}
+	if err := sms.EnqueueInvite(ctx, q, g.ID, phone(999), "invite", now.Add(time.Minute)); !errors.Is(err, sms.ErrGymInviteLimit) {
+		t.Fatalf("over the cap: %v", err)
+	}
+	if err := sms.EnqueueInvite(ctx, q, other.ID, phone(999), "invite", now.Add(time.Minute)); err != nil {
+		t.Fatalf("other gym: %v", err)
+	}
+	// Sign-in links (no gym) do not count.
+	if err := sms.Enqueue(ctx, q, phone(998), "login", now.Add(time.Minute)); err != nil {
+		t.Fatalf("login link: %v", err)
+	}
+	if err := sms.EnqueueInvite(ctx, q, g.ID, phone(999), "invite", now.Add(24*time.Hour+time.Second)); err != nil {
+		t.Fatalf("after window: %v", err)
 	}
 }

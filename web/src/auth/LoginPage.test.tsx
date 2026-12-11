@@ -56,6 +56,11 @@ describe('LoginPage', () => {
     expect(screen.getByRole('heading', { name: 'Ingresá con tu teléfono' })).toBeInTheDocument()
   })
 
+  it('links school staff to the school sign-in', () => {
+    renderLogin()
+    expect(screen.getByRole('link', { name: /¿Tenés una escuela o gimnasio\?\s*Entrá o registrala gratis/ })).toHaveAttribute('href', '/escuela')
+  })
+
   it('uses the saved language', () => {
     setLocalLocale('en')
     renderLogin()

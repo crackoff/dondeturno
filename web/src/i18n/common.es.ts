@@ -26,6 +26,8 @@ export const commonEs = {
   'login.err.network.text': 'Revisá tu conexión a internet y probá de nuevo.',
   'login.err.other.title': 'Algo salió mal',
   'login.err.other.text': 'Probá de nuevo en unos minutos.',
+  'login.school.question': '¿Tenés una escuela o gimnasio?',
+  'login.school.link': 'Entrá o registrala gratis',
 
   'sent.title': 'Revisá tus SMS',
   'sent.before': 'Te mandamos un link a',

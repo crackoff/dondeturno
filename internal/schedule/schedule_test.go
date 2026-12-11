@@ -385,7 +385,7 @@ func TestSessionsCancelDeleteRoster(t *testing.T) {
 	var ro api.Roster
 	g.Env.Do("GET", g.A("/sessions/%d/roster", s.Id), nil, g.AdminTok).Expect(t, 200).JSON(t, &ro)
 	if len(ro.Students) != 2 || ro.Students[0].FullName != "Ana" || ro.Students[1].FullName != "Bruno" ||
-		ro.Students[0].Phone != a.User.PhoneE164 || ro.Session.BookedCount != 2 {
+		ro.Students[0].Phone != a.User.PhoneE164.String || ro.Session.BookedCount != 2 {
 		t.Fatalf("roster %+v", ro)
 	}
 

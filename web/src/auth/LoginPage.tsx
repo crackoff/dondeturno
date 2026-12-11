@@ -175,7 +175,21 @@ export function LoginPage(): ReactElement {
   const errorText = error ? ERROR_TEXT[error] : null
 
   return (
-    <AuthLayout footer={footer}>
+    <AuthLayout
+      footer={
+        <>
+          {/* A plain link: the school pages are another lazy area. */}
+          <a
+            href="/escuela"
+            className="mb-3.5 flex min-h-11 flex-col items-center justify-center gap-0.5 self-center text-center text-sm leading-[1.35] text-tx2 hover:text-tx2"
+          >
+            {t('login.school.question')}
+            <span className="font-semibold text-ac">{t('login.school.link')}</span>
+          </a>
+          {footer}
+        </>
+      }
+    >
       <div className="flex flex-col gap-7">
         <div className="flex flex-col items-center gap-4 text-center">
           <AppIcon size={76} label="DondeTurno" shadow />

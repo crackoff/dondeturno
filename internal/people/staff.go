@@ -21,7 +21,7 @@ func (s *Service) ListStaff(ctx context.Context, gymID uint64) ([]Person, error)
 	}
 	list := make([]Person, 0, len(rows))
 	for _, r := range rows {
-		list = append(list, Person{Membership: r.Membership, Phone: r.PhoneE164, PhotoKey: r.PhotoKey, LastLoginAt: r.LastLoginAt})
+		list = append(list, Person{Membership: r.Membership, Phone: r.PhoneE164.String, Email: r.Email.String, PhotoKey: r.PhotoKey, LastLoginAt: r.LastLoginAt})
 	}
 	return list, nil
 }
@@ -32,7 +32,7 @@ func (s *Service) GetStaff(ctx context.Context, gymID, id uint64) (Person, error
 	if err != nil {
 		return Person{}, notFound(err, ErrStaffNotFound)
 	}
-	return Person{Membership: r.Membership, Phone: r.PhoneE164, PhotoKey: r.PhotoKey, LastLoginAt: r.LastLoginAt}, nil
+	return Person{Membership: r.Membership, Phone: r.PhoneE164.String, Email: r.Email.String, PhotoKey: r.PhotoKey, LastLoginAt: r.LastLoginAt}, nil
 }
 
 // NewStaff is the "add admin or teacher" form.

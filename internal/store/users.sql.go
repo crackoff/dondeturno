@@ -10,8 +10,29 @@ import (
 	"database/sql"
 )
 
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT id, photo_key, locale, is_platform_owner, created_at, last_login_at, phone_e164, email, email_verified_at FROM users WHERE email = CAST(? AS CHAR)
+`
+
+func (q *Queries) GetUserByEmail(ctx context.Context, email interface{}) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.PhotoKey,
+		&i.Locale,
+		&i.IsPlatformOwner,
+		&i.CreatedAt,
+		&i.LastLoginAt,
+		&i.PhoneE164,
+		&i.Email,
+		&i.EmailVerifiedAt,
+	)
+	return i, err
+}
+
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, phone_e164, photo_key, locale, is_platform_owner, created_at, last_login_at FROM users WHERE id = ?
+SELECT id, photo_key, locale, is_platform_owner, created_at, last_login_at, phone_e164, email, email_verified_at FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uint64) (User, error) {
@@ -19,31 +40,35 @@ func (q *Queries) GetUserByID(ctx context.Context, id uint64) (User, error) {
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.PhoneE164,
 		&i.PhotoKey,
 		&i.Locale,
 		&i.IsPlatformOwner,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.PhoneE164,
+		&i.Email,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
 
 const getUserByPhone = `-- name: GetUserByPhone :one
-SELECT id, phone_e164, photo_key, locale, is_platform_owner, created_at, last_login_at FROM users WHERE phone_e164 = ?
+SELECT id, photo_key, locale, is_platform_owner, created_at, last_login_at, phone_e164, email, email_verified_at FROM users WHERE phone_e164 = CAST(? AS CHAR)
 `
 
-func (q *Queries) GetUserByPhone(ctx context.Context, phoneE164 string) (User, error) {
+func (q *Queries) GetUserByPhone(ctx context.Context, phoneE164 interface{}) (User, error) {
 	row := q.db.QueryRowContext(ctx, getUserByPhone, phoneE164)
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.PhoneE164,
 		&i.PhotoKey,
 		&i.Locale,
 		&i.IsPlatformOwner,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.PhoneE164,
+		&i.Email,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
@@ -58,6 +83,38 @@ func (q *Queries) LockUser(ctx context.Context, id uint64) (uint64, error) {
 	var id_2 uint64
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const setUserEmailIfEmpty = `-- name: SetUserEmailIfEmpty :exec
+UPDATE users SET email = ?, email_verified_at = ?
+WHERE id = ? AND email IS NULL
+`
+
+type SetUserEmailIfEmptyParams struct {
+	Email      sql.NullString
+	VerifiedAt sql.NullTime
+	ID         uint64
+}
+
+// A phone user who signs in with Google gets the verified address, unless another user already has it.
+func (q *Queries) SetUserEmailIfEmpty(ctx context.Context, arg SetUserEmailIfEmptyParams) error {
+	_, err := q.db.ExecContext(ctx, setUserEmailIfEmpty, arg.Email, arg.VerifiedAt, arg.ID)
+	return err
+}
+
+const setUserEmailVerified = `-- name: SetUserEmailVerified :exec
+UPDATE users SET email_verified_at = ? WHERE id = ? AND email_verified_at IS NULL
+`
+
+type SetUserEmailVerifiedParams struct {
+	EmailVerifiedAt sql.NullTime
+	ID              uint64
+}
+
+// Opening an email link or a verified Google account proves the address.
+func (q *Queries) SetUserEmailVerified(ctx context.Context, arg SetUserEmailVerifiedParams) error {
+	_, err := q.db.ExecContext(ctx, setUserEmailVerified, arg.EmailVerifiedAt, arg.ID)
+	return err
 }
 
 const setUserLastLogin = `-- name: SetUserLastLogin :exec
@@ -116,13 +173,27 @@ func (q *Queries) SetUserPlatformOwner(ctx context.Context, arg SetUserPlatformO
 	return err
 }
 
+const upsertUserByEmail = `-- name: UpsertUserByEmail :execlastid
+INSERT INTO users (email) VALUES (CAST(? AS CHAR))
+ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)
+`
+
+// Returns the id of the new or existing user with this email (lowercase).
+func (q *Queries) UpsertUserByEmail(ctx context.Context, email interface{}) (int64, error) {
+	result, err := q.db.ExecContext(ctx, upsertUserByEmail, email)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
 const upsertUserByPhone = `-- name: UpsertUserByPhone :execlastid
-INSERT INTO users (phone_e164) VALUES (?)
+INSERT INTO users (phone_e164) VALUES (CAST(? AS CHAR))
 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)
 `
 
 // Returns the id of the new or existing user with this phone.
-func (q *Queries) UpsertUserByPhone(ctx context.Context, phoneE164 string) (int64, error) {
+func (q *Queries) UpsertUserByPhone(ctx context.Context, phoneE164 interface{}) (int64, error) {
 	result, err := q.db.ExecContext(ctx, upsertUserByPhone, phoneE164)
 	if err != nil {
 		return 0, err

@@ -57,7 +57,9 @@ func (s *Server) BuildMe(ctx context.Context, u store.User) (Me, error) {
 	me := Me{
 		User: MeUser{
 			Id:              int64(u.ID),
-			Phone:           u.PhoneE164,
+			Phone:           StrPtr(u.PhoneE164),
+			Email:           StrPtr(u.Email),
+			EmailVerified:   u.Email.Valid && u.EmailVerifiedAt.Valid,
 			PhotoUrl:        s.MediaURL(u.PhotoKey),
 			Locale:          Locale(u.Locale),
 			IsPlatformOwner: u.IsPlatformOwner,
@@ -97,6 +99,14 @@ func TimePtr(t sql.NullTime) *time.Time {
 	}
 	v := t.Time
 	return &v
+}
+
+// NonEmpty returns nil for "".
+func NonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // StrPtr returns nil for NULL strings.

@@ -12,7 +12,7 @@ import (
 )
 
 const claimDueSMS = `-- name: ClaimDueSMS :many
-SELECT id, phone_e164, body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at FROM sms_outbox
+SELECT id, phone_e164, body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at, gym_id FROM sms_outbox
 WHERE status = 'pending' AND next_attempt_at <= ?
 ORDER BY id
 LIMIT ?
@@ -44,6 +44,7 @@ func (q *Queries) ClaimDueSMS(ctx context.Context, arg ClaimDueSMSParams) ([]Sms
 			&i.Error,
 			&i.CreatedAt,
 			&i.SentAt,
+			&i.GymID,
 		); err != nil {
 			return nil, err
 		}
@@ -56,6 +57,24 @@ func (q *Queries) ClaimDueSMS(ctx context.Context, arg ClaimDueSMSParams) ([]Sms
 		return nil, err
 	}
 	return items, nil
+}
+
+const countRecentInvitesForGym = `-- name: CountRecentInvitesForGym :one
+SELECT COUNT(*) FROM sms_outbox
+WHERE gym_id = ? AND created_at > ? AND status <> 'failed'
+`
+
+type CountRecentInvitesForGymParams struct {
+	GymID sql.NullInt64
+	Since time.Time
+}
+
+// Invite SMS a gym queued or sent since a time (failed ones excluded). Daily cap per school.
+func (q *Queries) CountRecentInvitesForGym(ctx context.Context, arg CountRecentInvitesForGymParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRecentInvitesForGym, arg.GymID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countRecentSMSForPhone = `-- name: CountRecentSMSForPhone :one
@@ -95,18 +114,21 @@ func (q *Queries) CountSentSMSForPhone(ctx context.Context, arg CountSentSMSForP
 }
 
 const enqueueSMS = `-- name: EnqueueSMS :execlastid
-INSERT INTO sms_outbox (phone_e164, body, next_attempt_at, created_at) VALUES (?, ?, ?, ?)
+INSERT INTO sms_outbox (gym_id, phone_e164, body, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?)
 `
 
 type EnqueueSMSParams struct {
+	GymID         sql.NullInt64
 	PhoneE164     string
 	Body          string
 	NextAttemptAt time.Time
 	CreatedAt     time.Time
 }
 
+// gym_id: the gym that sends an invite (NULL for sign-in links).
 func (q *Queries) EnqueueSMS(ctx context.Context, arg EnqueueSMSParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, enqueueSMS,
+		arg.GymID,
 		arg.PhoneE164,
 		arg.Body,
 		arg.NextAttemptAt,
@@ -119,7 +141,7 @@ func (q *Queries) EnqueueSMS(ctx context.Context, arg EnqueueSMSParams) (int64, 
 }
 
 const getSMS = `-- name: GetSMS :one
-SELECT id, phone_e164, body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at FROM sms_outbox WHERE id = ?
+SELECT id, phone_e164, body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at, gym_id FROM sms_outbox WHERE id = ?
 `
 
 func (q *Queries) GetSMS(ctx context.Context, id uint64) (SmsOutbox, error) {
@@ -136,6 +158,7 @@ func (q *Queries) GetSMS(ctx context.Context, id uint64) (SmsOutbox, error) {
 		&i.Error,
 		&i.CreatedAt,
 		&i.SentAt,
+		&i.GymID,
 	)
 	return i, err
 }
@@ -156,7 +179,7 @@ func (q *Queries) LeaseSMS(ctx context.Context, arg LeaseSMSParams) error {
 }
 
 const listSMSForPhone = `-- name: ListSMSForPhone :many
-SELECT id, phone_e164, body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at FROM sms_outbox WHERE phone_e164 = ? ORDER BY id
+SELECT id, phone_e164, body, status, attempts, next_attempt_at, provider_msg_id, error, created_at, sent_at, gym_id FROM sms_outbox WHERE phone_e164 = ? ORDER BY id
 `
 
 func (q *Queries) ListSMSForPhone(ctx context.Context, phoneE164 string) ([]SmsOutbox, error) {
@@ -179,6 +202,7 @@ func (q *Queries) ListSMSForPhone(ctx context.Context, phoneE164 string) ([]SmsO
 			&i.Error,
 			&i.CreatedAt,
 			&i.SentAt,
+			&i.GymID,
 		); err != nil {
 			return nil, err
 		}

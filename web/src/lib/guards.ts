@@ -6,12 +6,15 @@ import { meQueryOptions } from '@/api/me'
 import type { Me, Membership } from '@/api/types'
 import { findStaffMembership, homePath, rememberAfterLogin } from './session'
 
-/** Signed-in routes: loads `/me`; signed out → `/login` (remembering where the person wanted to go). */
+/**
+ * Signed-in routes: loads `/me`; signed out → `/login` (remembering where the person wanted to go).
+ * School registration (`/escuela/…`) sends them to the school sign-in instead.
+ */
 export async function requireMe(qc: QueryClient, href: string): Promise<{ me: Me }> {
   const me = await qc.ensureQueryData(meQueryOptions)
   if (!me) {
     rememberAfterLogin(href)
-    throw redirect({ to: '/login' })
+    throw redirect({ to: href.startsWith('/escuela/') ? '/escuela' : '/login' })
   }
   return { me }
 }

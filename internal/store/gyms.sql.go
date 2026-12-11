@@ -7,7 +7,21 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"strings"
 )
+
+const countGymsCreatedBy = `-- name: CountGymsCreatedBy :one
+SELECT COUNT(*) FROM gyms WHERE created_by = ? AND origin = 'self'
+`
+
+// Schools a user registered (at most 3 per user).
+func (q *Queries) CountGymsCreatedBy(ctx context.Context, createdBy sql.NullInt64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countGymsCreatedBy, createdBy)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
 
 const createGym = `-- name: CreateGym :execlastid
 INSERT INTO gyms (slug, name, country, timezone, color) VALUES (?, ?, ?, ?, ?)
@@ -35,8 +49,37 @@ func (q *Queries) CreateGym(ctx context.Context, arg CreateGymParams) (int64, er
 	return result.LastInsertId()
 }
 
+const createSelfGym = `-- name: CreateSelfGym :execlastid
+INSERT INTO gyms (slug, name, country, timezone, color, origin, created_by) VALUES (?, ?, ?, ?, ?, 'self', ?)
+`
+
+type CreateSelfGymParams struct {
+	Slug      string
+	Name      string
+	Country   GymsCountry
+	Timezone  string
+	Color     string
+	CreatedBy sql.NullInt64
+}
+
+// A school registered by its own admin (origin 'self').
+func (q *Queries) CreateSelfGym(ctx context.Context, arg CreateSelfGymParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createSelfGym,
+		arg.Slug,
+		arg.Name,
+		arg.Country,
+		arg.Timezone,
+		arg.Color,
+		arg.CreatedBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
 const getGymByID = `-- name: GetGymByID :one
-SELECT id, slug, name, country, timezone, color, logo_key, status, created_at FROM gyms WHERE id = ?
+SELECT id, slug, name, country, timezone, color, logo_key, status, created_at, origin, created_by FROM gyms WHERE id = ?
 `
 
 func (q *Queries) GetGymByID(ctx context.Context, id uint64) (Gym, error) {
@@ -52,12 +95,14 @@ func (q *Queries) GetGymByID(ctx context.Context, id uint64) (Gym, error) {
 		&i.LogoKey,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Origin,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
 const getGymBySlug = `-- name: GetGymBySlug :one
-SELECT id, slug, name, country, timezone, color, logo_key, status, created_at FROM gyms WHERE slug = ?
+SELECT id, slug, name, country, timezone, color, logo_key, status, created_at, origin, created_by FROM gyms WHERE slug = ?
 `
 
 func (q *Queries) GetGymBySlug(ctx context.Context, slug string) (Gym, error) {
@@ -73,8 +118,59 @@ func (q *Queries) GetGymBySlug(ctx context.Context, slug string) (Gym, error) {
 		&i.LogoKey,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Origin,
+		&i.CreatedBy,
 	)
 	return i, err
+}
+
+const gymSlugExists = `-- name: GymSlugExists :one
+SELECT EXISTS (SELECT 1 FROM gyms WHERE slug = ?) AS taken
+`
+
+func (q *Queries) GymSlugExists(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, gymSlugExists, slug)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
+}
+
+const gymSlugsTaken = `-- name: GymSlugsTaken :many
+SELECT slug FROM gyms WHERE slug IN (/*SLICE:slugs*/?)
+`
+
+// Which of the candidate slugs are used (registration suggestions).
+func (q *Queries) GymSlugsTaken(ctx context.Context, slugs []string) ([]string, error) {
+	query := gymSlugsTaken
+	var queryParams []interface{}
+	if len(slugs) > 0 {
+		for _, v := range slugs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:slugs*/?", strings.Repeat(",?", len(slugs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:slugs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setGymStatus = `-- name: SetGymStatus :exec

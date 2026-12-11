@@ -103,7 +103,7 @@ func (q *Queries) GetMembershipByGymUserRole(ctx context.Context, arg GetMembers
 }
 
 const listMembershipsForUser = `-- name: ListMembershipsForUser :many
-SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, g.id, g.slug, g.name, g.country, g.timezone, g.color, g.logo_key, g.status, g.created_at
+SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, g.id, g.slug, g.name, g.country, g.timezone, g.color, g.logo_key, g.status, g.created_at, g.origin, g.created_by
 FROM memberships m
 JOIN gyms g ON g.id = m.gym_id
 WHERE m.user_id = ?
@@ -144,6 +144,8 @@ func (q *Queries) ListMembershipsForUser(ctx context.Context, userID uint64) ([]
 			&i.Gym.LogoKey,
 			&i.Gym.Status,
 			&i.Gym.CreatedAt,
+			&i.Gym.Origin,
+			&i.Gym.CreatedBy,
 		); err != nil {
 			return nil, err
 		}

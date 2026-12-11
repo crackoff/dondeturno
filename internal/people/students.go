@@ -169,7 +169,7 @@ func (s *Service) UpdateStudent(ctx context.Context, a Actor, id uint64, ch Stud
 			if err != nil {
 				return err
 			}
-			if cur.PhoneE164 != *ch.Phone {
+			if cur.PhoneE164.String != *ch.Phone {
 				newID, err := s.movePhone(ctx, q, a, m, *ch.Phone)
 				if err != nil {
 					return err

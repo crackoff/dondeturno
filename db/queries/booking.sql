@@ -111,7 +111,7 @@ ORDER BY b.starts_at DESC, b.id DESC
 LIMIT 200;
 
 -- name: ListRoster :many
-SELECT b.id, b.membership_id, b.created_at, m.full_name, m.status AS membership_status, u.phone_e164, u.photo_key
+SELECT b.id, b.membership_id, b.created_at, m.full_name, m.status AS membership_status, COALESCE(u.phone_e164, '') AS phone_e164, u.photo_key
 FROM bookings b
 JOIN memberships m ON m.gym_id = b.gym_id AND m.id = b.membership_id
 JOIN users u ON u.id = b.user_id

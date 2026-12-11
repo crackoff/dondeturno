@@ -11,7 +11,7 @@ import (
 )
 
 const platformGetGym = `-- name: PlatformGetGym :one
-SELECT g.id, g.slug, g.name, g.country, g.timezone, g.color, g.logo_key, g.status, g.created_at,
+SELECT g.id, g.slug, g.name, g.country, g.timezone, g.color, g.logo_key, g.status, g.created_at, g.origin, g.created_by,
        (SELECT COUNT(*) FROM memberships m WHERE m.gym_id = g.id AND m.role = 'student') AS student_count,
        (SELECT COUNT(*) FROM schedules s WHERE s.gym_id = g.id) AS schedule_count
 FROM gyms g
@@ -37,6 +37,8 @@ func (q *Queries) PlatformGetGym(ctx context.Context, id uint64) (PlatformGetGym
 		&i.Gym.LogoKey,
 		&i.Gym.Status,
 		&i.Gym.CreatedAt,
+		&i.Gym.Origin,
+		&i.Gym.CreatedBy,
 		&i.StudentCount,
 		&i.ScheduleCount,
 	)
@@ -44,7 +46,7 @@ func (q *Queries) PlatformGetGym(ctx context.Context, id uint64) (PlatformGetGym
 }
 
 const platformListAdmins = `-- name: PlatformListAdmins :many
-SELECT m.id, m.gym_id, m.full_name, m.first_login_at, u.phone_e164
+SELECT m.id, m.gym_id, m.full_name, m.first_login_at, u.phone_e164, u.email
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.role = 'admin'
@@ -56,7 +58,8 @@ type PlatformListAdminsRow struct {
 	GymID        uint64
 	FullName     string
 	FirstLoginAt sql.NullTime
-	PhoneE164    string
+	PhoneE164    sql.NullString
+	Email        sql.NullString
 }
 
 func (q *Queries) PlatformListAdmins(ctx context.Context) ([]PlatformListAdminsRow, error) {
@@ -74,6 +77,7 @@ func (q *Queries) PlatformListAdmins(ctx context.Context) ([]PlatformListAdminsR
 			&i.FullName,
 			&i.FirstLoginAt,
 			&i.PhoneE164,
+			&i.Email,
 		); err != nil {
 			return nil, err
 		}
@@ -89,7 +93,7 @@ func (q *Queries) PlatformListAdmins(ctx context.Context) ([]PlatformListAdminsR
 }
 
 const platformListGymAdmins = `-- name: PlatformListGymAdmins :many
-SELECT m.id, m.gym_id, m.full_name, m.first_login_at, u.phone_e164
+SELECT m.id, m.gym_id, m.full_name, m.first_login_at, u.phone_e164, u.email
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.role = 'admin' AND m.gym_id = ?
@@ -101,7 +105,8 @@ type PlatformListGymAdminsRow struct {
 	GymID        uint64
 	FullName     string
 	FirstLoginAt sql.NullTime
-	PhoneE164    string
+	PhoneE164    sql.NullString
+	Email        sql.NullString
 }
 
 func (q *Queries) PlatformListGymAdmins(ctx context.Context, gymID uint64) ([]PlatformListGymAdminsRow, error) {
@@ -119,6 +124,7 @@ func (q *Queries) PlatformListGymAdmins(ctx context.Context, gymID uint64) ([]Pl
 			&i.FullName,
 			&i.FirstLoginAt,
 			&i.PhoneE164,
+			&i.Email,
 		); err != nil {
 			return nil, err
 		}
@@ -135,7 +141,7 @@ func (q *Queries) PlatformListGymAdmins(ctx context.Context, gymID uint64) ([]Pl
 
 const platformListGyms = `-- name: PlatformListGyms :many
 
-SELECT g.id, g.slug, g.name, g.country, g.timezone, g.color, g.logo_key, g.status, g.created_at,
+SELECT g.id, g.slug, g.name, g.country, g.timezone, g.color, g.logo_key, g.status, g.created_at, g.origin, g.created_by,
        (SELECT COUNT(*) FROM memberships m WHERE m.gym_id = g.id AND m.role = 'student') AS student_count,
        (SELECT COUNT(*) FROM schedules s WHERE s.gym_id = g.id) AS schedule_count
 FROM gyms g
@@ -168,6 +174,8 @@ func (q *Queries) PlatformListGyms(ctx context.Context) ([]PlatformListGymsRow, 
 			&i.Gym.LogoKey,
 			&i.Gym.Status,
 			&i.Gym.CreatedAt,
+			&i.Gym.Origin,
+			&i.Gym.CreatedBy,
 			&i.StudentCount,
 			&i.ScheduleCount,
 		); err != nil {

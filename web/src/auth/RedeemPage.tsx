@@ -40,12 +40,18 @@ function toRedeemError(err: unknown): RedeemError {
   }
 }
 
+/** An expired or used email link (school staff): their screen is SchoolSignInExpired on /escuela. */
+function isEmailLinkGone(err: unknown): boolean {
+  return isApiError(err) && (err.code === 'link_expired' || err.code === 'link_used') && err.details?.channel === 'email'
+}
+
 const linkButtonClass =
   'flex h-[54px] items-center justify-center rounded-[14px] bg-ac text-base font-semibold text-acfg hover:text-acfg'
 
 /**
- * /l/$code — the SMS link. Opening the page never uses the code: link previews in SMS and messenger
+ * /l/$code — the SMS or email link. Opening the page never uses the code: link previews in SMS and messenger
  * apps fetch it too. The person taps "Entrar", the page POSTs the code, then goes to their start page.
+ * An expired or used email link goes to the school sign-in's "Este link ya no sirve".
  */
 export function RedeemPage(): ReactElement {
   const locale = useLocale()
@@ -61,10 +67,16 @@ export function RedeemPage(): ReactElement {
       onSuccess: (me) => {
         void navigate({ href: takeAfterLogin() ?? homePath(me), replace: true })
       },
+      onError: (err) => {
+        if (isEmailLinkGone(err)) void navigate({ to: '/escuela', search: { link: 'expired' }, replace: true })
+      },
     })
   }
 
-  if (redeem.isError) {
+  // Still busy while going to the next page (success, or an expired email link on its way to /escuela).
+  const busy = redeem.isPending || redeem.isSuccess || redeem.isError
+
+  if (redeem.isError && !isEmailLinkGone(redeem.error)) {
     const kind = toRedeemError(redeem.error)
     const [title, text] = ERROR_TEXT[kind]
     const canRetry = kind === 'network' || kind === 'other' || kind === 'rateLimited'
@@ -103,8 +115,8 @@ export function RedeemPage(): ReactElement {
       title={t('redeem.title')}
       footer={footer}
       actions={
-        <Button size="lg" block loading={redeem.isPending || redeem.isSuccess} onClick={submit}>
-          {redeem.isPending || redeem.isSuccess ? t('redeem.submitting') : t('redeem.submit')}
+        <Button size="lg" block loading={busy} onClick={submit}>
+          {busy ? t('redeem.submitting') : t('redeem.submit')}
         </Button>
       }
     >

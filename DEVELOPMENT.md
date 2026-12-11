@@ -151,7 +151,7 @@ transaction after the core step (Order 10), must be idempotent, and can use `e.G
   a foreign `Origin` → 403. Bodies are capped at 64 KB (photo 2 MB).
 - Errors: `{"error":{"code","message","details"?}}`; unknown `/api` paths → 404 `not_found` (401 first if signed out).
 - CSP: `default-src 'self'`, images also from `DT_MEDIA_URL`, inline styles allowed, no inline scripts, no external
-  fonts — the SPA must self-host fonts.
+  fonts — the SPA must self-host fonts. With Turnstile on, scripts and frames also from `challenges.cloudflare.com`.
 - SPA: `/assets/*` cached 1 year, `index.html` no-cache, unknown non-file paths → `index.html`.
 
 ## Config (env)
@@ -160,6 +160,9 @@ transaction after the core step (Order 10), must be idempotent, and can use `e.G
 `DT_TLS_CERT`/`DT_TLS_KEY` (HTTPS when set), `DT_TLS_CLIENT_CA` (requires and verifies client certs: Cloudflare
 Authenticated Origin Pulls), `DT_DB_DSN`, `DT_SMS_PROVIDER` (console|twilio), `DT_TWILIO_ACCOUNT_SID`,
 `DT_TWILIO_AUTH_TOKEN`, `DT_TWILIO_FROM` (number or `MG…` Messaging Service SID), `DT_R2_*`, `DT_MEDIA_URL`,
-`DT_ALERT_TELEGRAM_TOKEN`, `DT_ALERT_TELEGRAM_CHAT`, `DT_BACKUP_DIR`, `DT_LOG_LEVEL`, `DT_DISABLE_JOBS`.
-Production requires TLS + client CA and Twilio, and takes the client IP from `CF-Connecting-IP`.
+`DT_ALERT_TELEGRAM_TOKEN`, `DT_ALERT_TELEGRAM_CHAT`, `DT_BACKUP_DIR`, `DT_LOG_LEVEL`, `DT_DISABLE_JOBS`,
+`DT_GOOGLE_CLIENT_ID`/`DT_GOOGLE_CLIENT_SECRET` (Google sign-in for school staff; unset = no Google button),
+`DT_RESEND_API_KEY` (school sign-in emails; unset = the link is logged), `DT_EMAIL_FROM`,
+`DT_TURNSTILE_SITE_KEY`/`DT_TURNSTILE_SECRET` (bot check; unset = off).
+Production requires TLS + client CA, Twilio, Resend and Turnstile, and takes the client IP from `CF-Connecting-IP`.
 Whatever the DSN says, connections use `time_zone='+00:00'`, `parseTime`, `loc=UTC`, `utf8mb4_unicode_520_ci`.

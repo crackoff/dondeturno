@@ -9,8 +9,7 @@ import type { Me, Membership } from '@/api/types'
 import { GymSuspended, NotFoundScreen } from '@/app/screens'
 import { adminT as t } from '@/i18n/admin'
 import { useDocumentLang } from '@/i18n/locale'
-import { formatPhone } from '@/lib/phone'
-import { panelLinks, staffGyms } from '@/lib/session'
+import { contactLine, panelLinks, staffGyms } from '@/lib/session'
 import {
   AppShell,
   Avatar,
@@ -78,9 +77,9 @@ export function AdminLayout(): ReactElement {
       }
       sidebarFooter={
         <SidebarPerson
-          avatar={<Avatar name={membership.full_name} photoUrl={me.user.photo_url} size={36} />}
-          name={membership.full_name}
-          sub={formatPhone(me.user.phone)}
+          avatar={<Avatar name={membership.full_name || (me.user.email ?? '')} photoUrl={me.user.photo_url} size={36} />}
+          name={membership.full_name || contactLine(me.user)}
+          sub={membership.full_name ? contactLine(me.user) : ''}
           action={
             <IconButton label={t('logout')} disabled={logout.isPending} onClick={() => logout.mutate()}>
               <IconLogout size={18} />

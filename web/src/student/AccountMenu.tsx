@@ -8,8 +8,7 @@ import type { Me, Membership } from '@/api/types'
 import type { Locale } from '@/i18n/core'
 import { useLocale } from '@/i18n/locale'
 import { useStudentT } from '@/i18n/student'
-import { formatPhone } from '@/lib/phone'
-import { membershipsWithRole, panelLinks } from '@/lib/session'
+import { contactLine, membershipsWithRole, panelLinks } from '@/lib/session'
 import { Avatar, GymTile, IconBuilding, IconCamera, IconClose, IconExit, IconGlobe, IconShieldCheck, Menu, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, Segmented } from '@/ui'
 import { useBookingCounts } from './api'
 
@@ -52,7 +51,7 @@ export function AccountMenu({ open, onClose, me, membership, photoBusy, onPickPh
         <Avatar name={membership.full_name} photoUrl={me.user.photo_url} size={44} tone="accent" />
         <div className="min-w-0">
           <div className="text-[15px] font-semibold">{membership.full_name}</div>
-          <div className="truncate text-[13px] text-tx3 tabular-nums">{formatPhone(me.user.phone)}</div>
+          <div className="truncate text-[13px] text-tx3 tabular-nums">{contactLine(me.user)}</div>
         </div>
       </div>
       <MenuItem icon={<IconCamera size={20} />} disabled={photoBusy} onClick={onPickPhoto}>
