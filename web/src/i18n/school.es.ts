@@ -14,8 +14,6 @@ export const schoolEs = {
   'signIn.note.free': 'gratis para siempre',
   'signIn.student.title': '¿Sos estudiante?',
   'signIn.student.text': 'Ingresá con tu teléfono',
-  'signIn.terms': 'Términos',
-  'signIn.privacy': 'Privacidad',
   'signIn.err.empty.title': 'Falta el correo',
   'signIn.err.empty.text': 'Escribí tu correo electrónico.',
   'signIn.err.invalid.title': 'Revisá el correo',

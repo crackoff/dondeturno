@@ -27,8 +27,11 @@ export const commonEn: MessagesLike<CommonMessages> = {
   'login.err.network.text': 'Check your internet connection and try again.',
   'login.err.other.title': 'Something went wrong',
   'login.err.other.text': 'Try again in a few minutes.',
-  'login.school.question': 'Do you run a school or gym?',
-  'login.school.link': 'Sign in or register it for free',
+  'login.school.line1': 'Do you run a school or gym?',
+  'login.school.line2': 'Sign in or register it for free',
+  'legal.nav': 'Legal information',
+  'legal.terms': 'Terms',
+  'legal.privacy': 'Privacy',
 
   'sent.title': 'Check your texts',
   'sent.before': 'We sent a link to',

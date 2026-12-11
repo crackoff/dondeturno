@@ -112,17 +112,30 @@ export function defaultStudentMembership(me: Me): Membership | undefined {
 /** Where school registration lives (signed in with Google or an email link, no school yet). */
 export const SCHOOL_REGISTER_PATH = '/escuela/nueva'
 
+/** Where a person who is not a student starts: their admin panel, the platform, or school registration. */
+export type HomeTarget =
+  | { to: '/admin/$slug/horarios'; params: { slug: string } }
+  | { to: '/platform' }
+  | { to: typeof SCHOOL_REGISTER_PATH }
+
 /**
- * Start page for a person: student calendar, else their admin panel, else the platform. Someone who
- * signed in by email or Google and has no school yet goes to the registration form.
+ * The panel of a staff member or the platform owner; registration for someone who signed in by email or Google
+ * and has no school yet; null for students and for people with nothing to open.
  */
-export function homePath(me: Me): string {
-  if (me.memberships.some((m) => m.role === 'student')) return '/'
+export function homeTarget(me: Me): HomeTarget | null {
+  if (me.memberships.some((m) => m.role === 'student')) return null
   const staff = me.memberships.find((m) => m.role === 'admin') ?? me.memberships.find((m) => m.role === 'teacher')
-  if (staff) return `/admin/${encodeURIComponent(staff.gym.slug)}/horarios`
-  if (me.user.is_platform_owner) return '/platform'
-  if (me.user.email && me.memberships.length === 0) return SCHOOL_REGISTER_PATH
-  return '/'
+  if (staff) return { to: '/admin/$slug/horarios', params: { slug: staff.gym.slug } }
+  if (me.user.is_platform_owner) return { to: '/platform' }
+  if (me.user.email && me.memberships.length === 0) return { to: SCHOOL_REGISTER_PATH }
+  return null
+}
+
+/** Start page for a person: student calendar, else their admin panel, the platform or school registration. */
+export function homePath(me: Me): string {
+  const target = homeTarget(me)
+  if (!target) return '/'
+  return 'params' in target ? `/admin/${encodeURIComponent(target.params.slug)}/horarios` : target.to
 }
 
 /** How to reach a person, for the line under their name: the phone, or the sign-in email of school staff. */

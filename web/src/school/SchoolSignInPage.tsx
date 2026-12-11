@@ -2,6 +2,7 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { useAuthOptions, useRequestEmailLink } from '@/api/auth'
+import { LegalLinks } from '@/app/LegalLinks'
 import { isApiError } from '@/api/client'
 import { schoolT as t } from '@/i18n/school'
 import type { SchoolMessages } from '@/i18n/school.es'
@@ -94,20 +95,6 @@ function IconPhone({ size = 18 }: { size?: number }): ReactElement {
       <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
       <path d="M11 18h2" />
     </svg>
-  )
-}
-
-function LegalLinks(): ReactElement {
-  return (
-    <div className="flex items-center justify-center gap-2 text-xs text-tx3">
-      <a href="/terminos" className="font-medium text-tx3 no-underline hover:text-tx">
-        {t('signIn.terms')}
-      </a>
-      <span aria-hidden="true">·</span>
-      <a href="/privacidad" className="font-medium text-tx3 no-underline hover:text-tx">
-        {t('signIn.privacy')}
-      </a>
-    </div>
   )
 }
 
@@ -229,7 +216,7 @@ export function SchoolSignInPage(): ReactElement {
 
   if (step === 'sent') {
     return (
-      <AuthLayout footer={<LegalLinks />}>
+      <AuthLayout footer={<LegalLinks lang="es" />}>
         <StepMessage tone="accent" role="status" icon={<IconMailCheck />} title={t('sent.title')}>
           <>
             <p className="m-0 text-[15px] leading-normal text-tx2">
@@ -268,7 +255,7 @@ export function SchoolSignInPage(): ReactElement {
 
   if (step === 'expired') {
     return (
-      <AuthLayout footer={<LegalLinks />}>
+      <AuthLayout footer={<LegalLinks lang="es" />}>
         <StepMessage tone="warn" role="alert" icon={<IconClock />} title={t('expired.title')}>
           <p className="m-0 text-[15px] leading-normal text-tx2">{t('expired.text')}</p>
         </StepMessage>
@@ -302,7 +289,7 @@ export function SchoolSignInPage(): ReactElement {
             </span>
             <IconChevronRight size={18} className="shrink-0 text-tx3" />
           </a>
-          <LegalLinks />
+          <LegalLinks lang="es" />
         </>
       }
     >
