@@ -22,6 +22,7 @@ import (
 	"dondeturno/internal/alert"
 	"dondeturno/internal/config"
 	"dondeturno/internal/database"
+	"dondeturno/internal/email"
 	"dondeturno/internal/sms"
 )
 
@@ -39,6 +40,7 @@ type Deps struct {
 	DB     *sql.DB
 	Logger *slog.Logger
 	SMS    sms.Sender
+	Email  email.Sender
 	Alert  alert.Notifier
 }
 

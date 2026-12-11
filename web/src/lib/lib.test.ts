@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Me, Membership } from '@/api/types'
 import { initials } from './initials'
 import { countryInfo, formatPhone, whatsAppUrl } from './phone'
-import { findStaffMembership, homePath, isSafeAppPath, panelLinks, rememberAfterLogin, staffGyms, takeAfterLogin } from './session'
+import { contactLine, findStaffMembership, homePath, isSafeAppPath, panelLinks, rememberAfterLogin, staffGyms, takeAfterLogin } from './session'
 
 const gym = (slug: string): Membership['gym'] => ({
   id: slug.length,
@@ -23,8 +23,16 @@ const member = (id: number, role: Membership['role'], slug: string): Membership 
   gym: gym(slug),
 })
 
-const me = (memberships: Membership[], owner = false): Me => ({
-  user: { id: 1, phone: '+59899123456', photo_url: null, locale: 'es', is_platform_owner: owner },
+const me = (memberships: Membership[], owner = false, email: string | null = null): Me => ({
+  user: {
+    id: 1,
+    phone: email ? null : '+59899123456',
+    email,
+    email_verified: email !== null,
+    photo_url: null,
+    locale: 'es',
+    is_platform_owner: owner,
+  },
   memberships,
 })
 
@@ -59,6 +67,19 @@ describe('session', () => {
     expect(homePath(me([], true))).toBe('/platform')
   })
 
+  it('sends school staff without a school to the registration form', () => {
+    expect(homePath(me([], false, 'valentina@yogamalvin.uy'))).toBe('/escuela/nueva')
+    expect(homePath(me([member(2, 'admin', 'yoga-malvin')], false, 'valentina@yogamalvin.uy'))).toBe('/admin/yoga-malvin/horarios')
+    // A phone user without memberships keeps the student start page.
+    expect(homePath(me([]))).toBe('/')
+  })
+
+  it('shows the phone, or the email of school staff', () => {
+    expect(contactLine({ phone: '+59899123456', email: null })).toBe('+598 99 123 456')
+    expect(contactLine({ phone: null, email: 'valentina@yogamalvin.uy' })).toBe('valentina@yogamalvin.uy')
+    expect(contactLine({ phone: null, email: null })).toBe('')
+  })
+
   it('prefers the admin membership of a gym', () => {
     const m = me([member(1, 'teacher', 'a'), member(2, 'admin', 'a'), member(3, 'admin', 'b')])
     expect(findStaffMembership(m, 'a')?.id).toBe(2)
@@ -87,6 +108,8 @@ describe('session', () => {
     expect(isSafeAppPath('//evil.example')).toBe(false)
     expect(isSafeAppPath('https://evil.example')).toBe(false)
     expect(isSafeAppPath('/l/K7Q2X9PM')).toBe(false)
+    expect(isSafeAppPath('/escuela')).toBe(false)
+    expect(isSafeAppPath('/escuela/nueva')).toBe(true)
     rememberAfterLogin('/admin/a/estudiantes')
     expect(takeAfterLogin()).toBe('/admin/a/estudiantes')
     expect(takeAfterLogin()).toBeNull()

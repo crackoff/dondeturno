@@ -23,11 +23,27 @@ func TestProductionRequirements(t *testing.T) {
 		"DT_TLS_CERT": "c", "DT_TLS_KEY": "k", "DT_TLS_CLIENT_CA": "ca"})); err == nil {
 		t.Fatal("console SMS in production must fail")
 	}
-	c, err := Load(env(map[string]string{"DT_ENV": "production", "DT_DB_DSN": "x",
+	prod := map[string]string{"DT_ENV": "production", "DT_DB_DSN": "x",
 		"DT_TLS_CERT": "c", "DT_TLS_KEY": "k", "DT_TLS_CLIENT_CA": "ca",
-		"DT_TWILIO_ACCOUNT_SID": "AC", "DT_TWILIO_AUTH_TOKEN": "t", "DT_TWILIO_FROM": "MG1"}))
+		"DT_TWILIO_ACCOUNT_SID": "AC", "DT_TWILIO_AUTH_TOKEN": "t", "DT_TWILIO_FROM": "MG1",
+		"DT_RESEND_API_KEY": "re_x", "DT_TURNSTILE_SITE_KEY": "0x4", "DT_TURNSTILE_SECRET": "0x4s"}
+	for _, k := range []string{"DT_RESEND_API_KEY", "DT_TURNSTILE_SITE_KEY", "DT_TURNSTILE_SECRET"} {
+		m := map[string]string{}
+		for kk, v := range prod {
+			if kk != k {
+				m[kk] = v
+			}
+		}
+		if _, err := Load(env(m)); err == nil {
+			t.Fatalf("production without %s must fail", k)
+		}
+	}
+	c, err := Load(env(prod))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !c.TurnstileEnabled() || c.GoogleEnabled() || c.EmailFrom == "" {
+		t.Fatalf("%+v", c)
 	}
 	if !c.CookieSecure() || !c.TrustCFConnectingIP || c.PublicURL != "https://dondeturno.app" || c.LinkBase() != "https://dondeturno.app" {
 		t.Fatalf("%+v", c)
@@ -37,5 +53,21 @@ func TestProductionRequirements(t *testing.T) {
 	}
 	if _, err := Load(env(map[string]string{"DT_ENV": "staging", "DT_DB_DSN": "x"})); err == nil {
 		t.Fatal("unknown env must fail")
+	}
+}
+
+func TestSignInSettingsInPairs(t *testing.T) {
+	if _, err := Load(env(map[string]string{"DT_DB_DSN": "x", "DT_GOOGLE_CLIENT_ID": "id"})); err == nil {
+		t.Fatal("Google client id without secret must fail")
+	}
+	if _, err := Load(env(map[string]string{"DT_DB_DSN": "x", "DT_TURNSTILE_SECRET": "s"})); err == nil {
+		t.Fatal("Turnstile secret without site key must fail")
+	}
+	c, err := Load(env(map[string]string{"DT_DB_DSN": "x", "DT_GOOGLE_CLIENT_ID": "id", "DT_GOOGLE_CLIENT_SECRET": "s"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.GoogleEnabled() || c.TurnstileEnabled() || c.ResendAPIKey != "" {
+		t.Fatalf("%+v", c)
 	}
 }

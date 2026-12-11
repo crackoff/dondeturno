@@ -1,5 +1,6 @@
 // Where a person goes after signing in, and which memberships they have.
 import type { Me, Membership, Role } from '@/api/types'
+import { formatPhone } from './phone'
 
 const AFTER_LOGIN_KEY = 'dt.afterLogin'
 const LAST_GYM_KEY = 'dt.gym'
@@ -7,7 +8,13 @@ const LAST_GYM_KEY = 'dt.gym'
 /** Only same-origin app paths; never the auth pages themselves. */
 export function isSafeAppPath(path: unknown): path is string {
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return false
-  return !(path === '/login' || path.startsWith('/login?') || path.startsWith('/l/'))
+  return !(
+    path === '/login' ||
+    path.startsWith('/login?') ||
+    path.startsWith('/l/') ||
+    path === '/escuela' ||
+    path.startsWith('/escuela?')
+  )
 }
 
 /**
@@ -102,21 +109,36 @@ export function defaultStudentMembership(me: Me): Membership | undefined {
   )
 }
 
-/** Where a person who is not a student starts: their admin panel or the platform. */
-export type HomeTarget = { to: '/admin/$slug/horarios'; params: { slug: string } } | { to: '/platform' }
+/** Where school registration lives (signed in with Google or an email link, no school yet). */
+export const SCHOOL_REGISTER_PATH = '/escuela/nueva'
 
-/** The panel of a staff member or the platform owner; null for students and for people with nothing to open. */
+/** Where a person who is not a student starts: their admin panel, the platform, or school registration. */
+export type HomeTarget =
+  | { to: '/admin/$slug/horarios'; params: { slug: string } }
+  | { to: '/platform' }
+  | { to: typeof SCHOOL_REGISTER_PATH }
+
+/**
+ * The panel of a staff member or the platform owner; registration for someone who signed in by email or Google
+ * and has no school yet; null for students and for people with nothing to open.
+ */
 export function homeTarget(me: Me): HomeTarget | null {
   if (me.memberships.some((m) => m.role === 'student')) return null
   const staff = me.memberships.find((m) => m.role === 'admin') ?? me.memberships.find((m) => m.role === 'teacher')
   if (staff) return { to: '/admin/$slug/horarios', params: { slug: staff.gym.slug } }
   if (me.user.is_platform_owner) return { to: '/platform' }
+  if (me.user.email && me.memberships.length === 0) return { to: SCHOOL_REGISTER_PATH }
   return null
 }
 
-/** Start page for a person: student calendar, else their admin panel, else the platform. */
+/** Start page for a person: student calendar, else their admin panel, the platform or school registration. */
 export function homePath(me: Me): string {
   const target = homeTarget(me)
   if (!target) return '/'
-  return target.to === '/platform' ? '/platform' : `/admin/${encodeURIComponent(target.params.slug)}/horarios`
+  return 'params' in target ? `/admin/${encodeURIComponent(target.params.slug)}/horarios` : target.to
+}
+
+/** How to reach a person, for the line under their name: the phone, or the sign-in email of school staff. */
+export function contactLine(user: { phone: string | null; email: string | null }): string {
+  return user.phone ? formatPhone(user.phone) : (user.email ?? '')
 }

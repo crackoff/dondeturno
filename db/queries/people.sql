@@ -3,13 +3,13 @@
 -- name: PeopleListStudents :many
 -- Filters: status (NULL = all), name_like (NULL = no search; LIKE pattern, accent-insensitive by collation)
 -- or phone_like / phone_like2 (digit patterns on the E.164).
-SELECT sqlc.embed(m), u.phone_e164, u.photo_key, u.last_login_at
+SELECT sqlc.embed(m), COALESCE(u.phone_e164, '') AS phone_e164, u.photo_key, u.last_login_at
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = sqlc.arg(gym_id) AND m.role = 'student'
   AND (sqlc.narg(status) IS NULL OR m.status = sqlc.narg(status))
   AND (sqlc.narg(name_like) IS NULL OR m.full_name LIKE sqlc.narg(name_like)
-       OR u.phone_e164 LIKE sqlc.arg(phone_like) OR u.phone_e164 LIKE sqlc.arg(phone_like2))
+       OR u.phone_e164 LIKE CAST(sqlc.arg(phone_like) AS CHAR) OR u.phone_e164 LIKE CAST(sqlc.arg(phone_like2) AS CHAR))
 ORDER BY m.full_name, m.id
 LIMIT ? OFFSET ?;
 
@@ -22,10 +22,10 @@ FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = sqlc.arg(gym_id) AND m.role = 'student'
   AND (sqlc.narg(name_like) IS NULL OR m.full_name LIKE sqlc.narg(name_like)
-       OR u.phone_e164 LIKE sqlc.arg(phone_like) OR u.phone_e164 LIKE sqlc.arg(phone_like2));
+       OR u.phone_e164 LIKE CAST(sqlc.arg(phone_like) AS CHAR) OR u.phone_e164 LIKE CAST(sqlc.arg(phone_like2) AS CHAR));
 
 -- name: PeopleGetStudent :one
-SELECT sqlc.embed(m), u.phone_e164, u.photo_key, u.last_login_at
+SELECT sqlc.embed(m), COALESCE(u.phone_e164, '') AS phone_e164, u.photo_key, u.last_login_at
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = ? AND m.id = ? AND m.role = 'student';

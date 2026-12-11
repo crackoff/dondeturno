@@ -121,15 +121,21 @@ describe('/precios', () => {
 })
 
 describe('/escuela', () => {
-  it('says honestly that school registration opens soon', async () => {
+  it('shows the school sign-in: Google, email link, the student way and the legal texts', async () => {
     stubApi(null)
     await renderApp('/escuela')
-    expect(await screen.findByRole('heading', { name: 'Pronto vas a poder registrar tu escuela' })).toBeInTheDocument()
-    expect(screen.getByText(/todavía no está abierto/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Escribirnos' })).toHaveAttribute('href', `mailto:${CONTACT_EMAIL}`)
-    expect(screen.getByRole('link', { name: 'Soy estudiante: ingresar' })).toHaveAttribute('href', '/login')
-    expect(screen.getByRole('link', { name: 'Volver al inicio' })).toHaveAttribute('href', '/')
+    expect(await screen.findByRole('heading', { name: 'Ingresá a tu escuela' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Continuar con Google' })).toHaveAttribute('href', '/api/v1/auth/oauth/google/start')
+    expect(screen.getByRole('textbox', { name: 'Correo electrónico' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviarme el link' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /¿Sos estudiante\?/ })).toHaveAttribute('href', '/login')
     expect(screen.getByRole('link', { name: 'Términos' })).toHaveAttribute('href', '/terminos')
+  })
+
+  it('sends school staff without a school from / to the registration form', async () => {
+    stubApi(meOf([], false, 'valentina@yogamalvin.uy'))
+    const router = await renderApp('/')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/escuela/nueva'))
   })
 })
 

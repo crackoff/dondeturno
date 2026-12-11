@@ -95,7 +95,7 @@ func TestLoginFlow(t *testing.T) {
 	}
 	var me api.Me
 	res.JSON(t, &me)
-	if me.User.Id != int64(u.ID) || me.User.Phone != e164 || me.User.PhotoUrl != nil || me.User.Locale != "es" || me.User.IsPlatformOwner {
+	if me.User.Id != int64(u.ID) || me.User.Phone == nil || *me.User.Phone != e164 || me.User.Email != nil || me.User.EmailVerified || me.User.PhotoUrl != nil || me.User.Locale != "es" || me.User.IsPlatformOwner {
 		t.Fatalf("bad me.user %+v", me.User)
 	}
 	if len(me.Memberships) != 1 || me.Memberships[0].Role != "student" || me.Memberships[0].Status != "active" ||
@@ -267,6 +267,34 @@ func TestInviteFlowAndResendRevokes(t *testing.T) {
 	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": third}, "").ExpectError(t, 410, "link_expired")
 }
 
+// An invite from one gym does not revoke a still-unused invite another gym sent to the same person.
+func TestInviteRevokesOnlySameGym(t *testing.T) {
+	t.Parallel()
+	env := apitest.New(t, sharedDB)
+	_, e164 := newPhone()
+	a, b := newGym(t, env), newGym(t, env)
+	u := testdb.User(t, env.DB, e164)
+	testdb.Member(t, env.DB, a.ID, u.ID, store.MembershipsRoleStudent, "Bruno Díaz")
+	testdb.Member(t, env.DB, b.ID, u.ID, store.MembershipsRoleStudent, "Bruno Díaz")
+	ctx := context.Background()
+	issue := func(g store.Gym) string {
+		t.Helper()
+		var link string
+		err := database.InTx(ctx, env.DB, func(_ *sql.Tx, q *store.Queries) error {
+			var err error
+			link, err = env.Auth.IssueInvite(ctx, q, auth.Invite{UserID: u.ID, Phone: e164, GymID: g.ID, GymName: g.Name, Role: "student"})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return linkRe.FindStringSubmatch(link)[1]
+	}
+	fromA := issue(a)
+	issue(b)
+	env.Do("POST", "/api/v1/auth/redeem", map[string]any{"code": fromA}, "").Expect(t, 200)
+}
+
 // Invites and resends for different people at the same time (admins adding students, "Reenviar link") must
 // not deadlock each other: each revokes the user's unused invites and inserts a token and an SMS.
 func TestConcurrentInvites(t *testing.T) {
@@ -288,7 +316,7 @@ func TestConcurrentInvites(t *testing.T) {
 			go func(i int) {
 				defer wg.Done()
 				errs[i] = database.InTx(ctx, env.DB, func(_ *sql.Tx, q *store.Queries) error {
-					_, err := env.Auth.IssueInvite(ctx, q, auth.Invite{UserID: users[i].ID, Phone: users[i].PhoneE164, GymID: g.ID, GymName: g.Name, Role: "student"})
+					_, err := env.Auth.IssueInvite(ctx, q, auth.Invite{UserID: users[i].ID, Phone: users[i].PhoneE164.String, GymID: g.ID, GymName: g.Name, Role: "student"})
 					return err
 				})
 			}(i)

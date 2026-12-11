@@ -33,10 +33,12 @@ Phase-2 sessions work in parallel, each in its own folders. Shared folders chang
 
 | Path | Owner | What |
 |---|---|---|
-| `src/site/**` | public-site session | Public page (`/`, `/precios`), school placeholder (`/escuela`), legal texts (`/terminos`, `/en/terms`…). Facts in `src/site/config.ts` |
+| `src/site/**` | public-site session | Public page (`/`, `/precios`), legal texts (`/terminos`, `/en/terms`…). Facts in `src/site/config.ts` |
 | `src/student/**` | student session | Student app (`/`, `/g/$gymSlug`) |
 | `src/admin/**` | admin + platform session | Admin panel (`/admin/$slug/*`), lazy chunk |
 | `src/platform/**` | admin + platform session | Platform owner (`/platform/*`), lazy chunk |
+| `src/school/**` | school signup | School staff sign-in (`/escuela`: Google or email link) and registration (`/escuela/nueva`), lazy chunk; "Primeros pasos" lives in `src/admin/welcome` |
+| `src/i18n/school.es.ts` | school signup | School sign-in, registration and first-steps texts (Spanish only) |
 | `src/i18n/student.es.ts`, `student.en.ts` | student session | Student texts |
 | `src/i18n/site.es.ts`, `legal.es.ts`, `legal.en.ts` | public-site session | Public page and legal-layout texts (the legal documents are in `src/site/legal/`) |
 | `src/i18n/admin.es.ts` | admin + platform session | Admin texts (Spanish only) |

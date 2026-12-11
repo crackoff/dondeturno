@@ -11,7 +11,7 @@ import (
 )
 
 const staffGet = `-- name: StaffGet :one
-SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, u.phone_e164, u.photo_key, u.last_login_at
+SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, u.phone_e164, u.email, u.photo_key, u.last_login_at
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = ? AND m.id = ? AND m.role IN ('admin', 'teacher')
@@ -24,7 +24,8 @@ type StaffGetParams struct {
 
 type StaffGetRow struct {
 	Membership  Membership
-	PhoneE164   string
+	PhoneE164   sql.NullString
+	Email       sql.NullString
 	PhotoKey    sql.NullString
 	LastLoginAt sql.NullTime
 }
@@ -44,6 +45,7 @@ func (q *Queries) StaffGet(ctx context.Context, arg StaffGetParams) (StaffGetRow
 		&i.Membership.FirstLoginAt,
 		&i.Membership.CreatedAt,
 		&i.PhoneE164,
+		&i.Email,
 		&i.PhotoKey,
 		&i.LastLoginAt,
 	)
@@ -79,7 +81,7 @@ func (q *Queries) StaffGetForUpdate(ctx context.Context, arg StaffGetForUpdatePa
 
 const staffList = `-- name: StaffList :many
 
-SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, u.phone_e164, u.photo_key, u.last_login_at
+SELECT m.id, m.gym_id, m.user_id, m.role, m.full_name, m.status, m.hold_since, m.invited_at, m.first_login_at, m.created_at, u.phone_e164, u.email, u.photo_key, u.last_login_at
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.gym_id = ? AND m.role IN ('admin', 'teacher')
@@ -88,7 +90,8 @@ ORDER BY FIELD(m.role, 'admin', 'teacher'), m.full_name, m.id
 
 type StaffListRow struct {
 	Membership  Membership
-	PhoneE164   string
+	PhoneE164   sql.NullString
+	Email       sql.NullString
 	PhotoKey    sql.NullString
 	LastLoginAt sql.NullTime
 }
@@ -115,6 +118,7 @@ func (q *Queries) StaffList(ctx context.Context, gymID uint64) ([]StaffListRow, 
 			&i.Membership.FirstLoginAt,
 			&i.Membership.CreatedAt,
 			&i.PhoneE164,
+			&i.Email,
 			&i.PhotoKey,
 			&i.LastLoginAt,
 		); err != nil {

@@ -120,11 +120,20 @@ func ClientIP(r *http.Request, trustCF bool) string {
 	return host
 }
 
-// SecurityHeaders sets CSP and the other security headers on every response (§14).
+// turnstileOrigin serves the Cloudflare Turnstile script and its iframe (school registration, email sign-in).
+const turnstileOrigin = "https://challenges.cloudflare.com"
+
+// SecurityHeaders sets CSP and the other security headers on every response (§14). With Turnstile configured,
+// its script and iframe origin is allowed too.
 func SecurityHeaders(cfg config.Config) Middleware {
+	script, frame := "script-src 'self'", "frame-src 'self'"
+	if cfg.TurnstileEnabled() {
+		script, frame = "script-src 'self' "+turnstileOrigin, "frame-src 'self' "+turnstileOrigin
+	}
 	csp := strings.Join([]string{
 		"default-src 'self'",
-		"script-src 'self'",
+		script,
+		frame,
 		"style-src 'self' 'unsafe-inline'",
 		"img-src 'self' data: blob: " + originOf(cfg.MediaURL),
 		"font-src 'self'",

@@ -65,6 +65,17 @@ scripts/grant-owner.sh UY <your phone>
 
 Then open `https://dondeturno.app/login`, log in with your phone, go to Platform, create the first gym with its admin's phone.
 
+## 7. School sign-in (Google, email, Turnstile) — before deploying school self-registration
+
+Production refuses to start without Resend and Turnstile once that release is deployed.
+
+1. Google Cloud → APIs & Services → OAuth consent screen: External, app name DondeTurno, scopes `openid`, `email`, `profile` → Publish.
+2. Credentials → Create OAuth client ID → Web application → Authorized redirect URI `https://dondeturno.app/api/v1/auth/oauth/google/callback` → copy Client ID and Client secret into `DT_GOOGLE_CLIENT_ID` / `DT_GOOGLE_CLIENT_SECRET`.
+3. Resend → Domains → Add `dondeturno.app` → add the DNS records it shows (SPF `TXT` and `MX` on the `send` subdomain, DKIM `TXT` `resend._domainkey`) in Cloudflare DNS, proxy off → Verify. Add a DMARC record `TXT _dmarc` = `v=DMARC1; p=none;` if none exists.
+4. Resend → API Keys → Create (Sending access, domain `dondeturno.app`) → `DT_RESEND_API_KEY`. `DT_EMAIL_FROM` stays `DondeTurno <no-responder@dondeturno.app>`.
+5. Cloudflare → Turnstile → Add widget: hostname `dondeturno.app`, mode Managed → `DT_TURNSTILE_SITE_KEY` / `DT_TURNSTILE_SECRET`.
+6. Put the six values into `run.sh` on the server, then deploy.
+
 ## Optional
 
 - External uptime check on `https://dondeturno.app/` (e.g. UptimeRobot).

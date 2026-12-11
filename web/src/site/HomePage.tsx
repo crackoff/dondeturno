@@ -18,11 +18,8 @@ export function HomePage(): ReactElement {
   // failed with a server error. If `/me` then recovers here, send them on instead of showing the student screen.
   const target = me ? homeTarget(me) : null
   if (target) {
-    return target.to === '/platform' ? (
-      <Navigate to="/platform" replace />
-    ) : (
-      <Navigate to={target.to} params={target.params} replace />
-    )
+    if ('params' in target) return <Navigate to={target.to} params={target.params} replace />
+    return <Navigate to={target.to} replace />
   }
   if (wasSignedIn.current) return <StudentHome />
   return (

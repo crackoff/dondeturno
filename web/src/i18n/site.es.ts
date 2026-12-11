@@ -75,13 +75,6 @@ export const siteEs = {
   'footer.student': 'Soy estudiante',
   'footer.signIn': 'Entrar a mi escuela',
   'footer.nav': 'Información legal y contacto',
-
-  'soon.meta': 'Tu escuela · DondeTurno',
-  'soon.title': 'Pronto vas a poder registrar tu escuela',
-  'soon.text': 'Estamos terminando el registro de escuelas y todavía no está abierto. Si te interesa, escribinos.',
-  'soon.mail': 'Escribirnos',
-  'soon.home': 'Volver al inicio',
-  'soon.student': 'Soy estudiante: ingresar',
 }
 
 export type SiteMessages = typeof siteEs

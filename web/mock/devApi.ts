@@ -7,6 +7,8 @@
 //   …55550142 / …912345678 → student only                                    (SMS code STUD0001)
 // Anything else → 404 phone_not_found; fewer than 6 digits → 400 phone_invalid; …429429 → 429.
 // Extra codes for /l/{code}: EXPIRED1 → 410 link_expired, USED0001 → 410 link_used, others → 400 code_invalid.
+// School staff: POST /auth/email-link with any address logs the link (code EMAIL001: a new school owner who
+// registers at /escuela/nueva; slugs "ribera" and "fuerzabox" are taken); MAILGONE → 410 link_used (email).
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 
@@ -26,7 +28,8 @@ interface MockGym {
 
 interface MockUser {
   id: number
-  phone: string
+  phone: string | null
+  email: string | null
   locale: Locale
   is_platform_owner: boolean
   code: string
@@ -41,7 +44,7 @@ const gyms: Record<string, MockGym> = {
 
 const users: MockUser[] = [
   {
-    id: 1, phone: '+59899123456', locale: 'es', is_platform_owner: false, code: 'K7Q2X9PM',
+    id: 1, phone: '+59899123456', email: null, locale: 'es', is_platform_owner: false, code: 'K7Q2X9PM',
     memberships: [
       { id: 10, role: 'student', status: 'active', full_name: 'Laura Martín', gym: gyms.nr },
       { id: 11, role: 'admin', status: 'active', full_name: 'Laura Martín', gym: gyms.nr },
@@ -49,14 +52,17 @@ const users: MockUser[] = [
     ],
   },
   {
-    id: 2, phone: '+59899000001', locale: 'en', is_platform_owner: true, code: 'PLAT0001',
+    id: 2, phone: '+59899000001', email: null, locale: 'en', is_platform_owner: true, code: 'PLAT0001',
     memberships: [{ id: 20, role: 'teacher', status: 'active', full_name: 'Diego Torres', gym: gyms.pb }],
   },
   {
-    id: 3, phone: '+5491155550142', locale: 'es', is_platform_owner: false, code: 'STUD0001',
+    id: 3, phone: '+5491155550142', email: null, locale: 'es', is_platform_owner: false, code: 'STUD0001',
     memberships: [{ id: 30, role: 'student', status: 'active', full_name: 'Ana Pérez', gym: gyms.rd }],
   },
+  { id: 4, phone: null, email: 'valentina@yogamalvin.uy', locale: 'es', is_platform_owner: false, code: 'EMAIL001', memberships: [] },
 ]
+
+const takenSlugs = new Set(['ribera', 'fuerzabox', 'nautico-ribera', 'remo-delta', 'punta-brava', 'admin', 'api', 'login'])
 
 function findUserByTyped(digits: string): MockUser | undefined {
   if (digits.endsWith('123456')) return users[0]
@@ -67,7 +73,15 @@ function findUserByTyped(digits: string): MockUser | undefined {
 
 function toMe(u: MockUser) {
   return {
-    user: { id: u.id, phone: u.phone, photo_url: null, locale: u.locale, is_platform_owner: u.is_platform_owner },
+    user: {
+      id: u.id,
+      phone: u.phone,
+      email: u.email,
+      email_verified: u.email !== null,
+      photo_url: null,
+      locale: u.locale,
+      is_platform_owner: u.is_platform_owner,
+    },
     memberships: u.memberships,
   }
 }
@@ -133,9 +147,52 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       console.log(`\n[mock sms] to ${user.phone}: http://localhost:5173/l/${user.code}\n`)
       return send(res, 204)
     }
+    case 'GET /auth/options':
+      return send(res, 200, { providers: [], turnstile_site_key: null })
+    case 'POST /auth/email-link': {
+      const body = await readBody(req)
+      const email = String(body.email ?? '').trim().toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail(res, 400, 'email_invalid')
+      const user = users[3]
+      if (user) user.email = email
+      console.log(`\n[mock email] to ${email}: http://localhost:5173/l/EMAIL001?via=email\n`)
+      return send(res, 204)
+    }
+    case 'GET /signup/slug': {
+      const slug = url.searchParams.get('slug') ?? ''
+      const ok = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/.test(slug)
+      const status = !ok ? 'invalid' : takenSlugs.has(slug) ? 'taken' : 'available'
+      const suggestions = status === 'available' ? [] : [`${slug}-uy`, `${slug}-mvd`, `club-${slug}`].filter((x) => !takenSlugs.has(x))
+      return send(res, 200, { slug, status, suggestions })
+    }
+    case 'POST /signup/schools': {
+      const user = sessionUser(req)
+      if (!user) return fail(res, 401, 'unauthenticated')
+      if (!user.email) return fail(res, 403, 'email_not_verified')
+      const body = await readBody(req)
+      const slug = String(body.slug ?? '')
+      if (body.accept_terms !== true) return fail(res, 400, 'terms_required')
+      if (takenSlugs.has(slug)) {
+        send(res, 409, { error: { code: 'slug_taken', message: 'slug_taken', details: { suggestions: [`${slug}-uy`] } } })
+        return
+      }
+      takenSlugs.add(slug)
+      const country = body.country === 'AR' ? 'AR' : 'UY'
+      const gym: MockGym = {
+        id: 100 + user.memberships.length, slug, name: String(body.name ?? ''), color: '#0A6E69', country,
+        timezone: String(body.timezone ?? (country === 'AR' ? 'America/Argentina/Buenos_Aires' : 'America/Montevideo')),
+        status: 'active', logo_url: null,
+      }
+      user.memberships.push({ id: 400 + user.memberships.length, role: 'admin', status: 'active', full_name: '', gym })
+      return send(res, 201, toMe(user))
+    }
     case 'POST /auth/redeem': {
       const body = await readBody(req)
       const code = String(body.code ?? '').toUpperCase()
+      if (code === 'MAILGONE') {
+        send(res, 410, { error: { code: 'link_used', message: 'link_used', details: { channel: 'email' } } })
+        return
+      }
       if (code === 'EXPIRED1') return fail(res, 410, 'link_expired')
       if (code === 'USED0001') return fail(res, 410, 'link_used')
       const user = users.find((u) => u.code === code)

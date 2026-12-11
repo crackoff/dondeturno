@@ -11,10 +11,20 @@ const loginRoute = createRoute({
   component: LoginPage,
 })
 
-/** SMS short link. The page redeems the code with POST when the person taps "Entrar" (never on GET). */
+/** `/l/$code?via=email`: the sign-in email marks its links, so the page can offer the school sign-in. */
+export interface RedeemSearch {
+  via?: 'email'
+}
+
+function validateRedeemSearch(search: Record<string, unknown>): RedeemSearch {
+  return search.via === 'email' ? { via: 'email' } : {}
+}
+
+/** SMS or email short link. The page redeems the code with POST when the person taps "Entrar" (never on GET). */
 const redeemRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'l/$code',
+  validateSearch: validateRedeemSearch,
   component: RedeemPage,
 })
 

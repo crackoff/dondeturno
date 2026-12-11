@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import { useRedeem } from '@/api/auth'
 import { isApiError } from '@/api/client'
@@ -8,6 +8,7 @@ import type { StringKeys } from '@/i18n/core'
 import { useDocumentLang, useLocale } from '@/i18n/locale'
 import { homePath, takeAfterLogin } from '@/lib/session'
 import { AppIcon, Button, IconAlert, MessageScreen, PoweredBy } from '@/ui'
+import type { RedeemSearch } from './routes'
 
 type RedeemError = 'invalid' | 'expired' | 'used' | 'rateLimited' | 'network' | 'other'
 
@@ -40,18 +41,30 @@ function toRedeemError(err: unknown): RedeemError {
   }
 }
 
+/**
+ * An expired or used email link (school staff): their screen is SchoolSignInExpired on /escuela. Known from the
+ * error's channel, or from `?via=email` once the cleanup job deleted the token (then the code is just invalid).
+ */
+function isEmailLinkGone(err: unknown, viaEmail: boolean): boolean {
+  if (!isApiError(err)) return false
+  if (err.code === 'link_expired' || err.code === 'link_used') return viaEmail || err.details?.channel === 'email'
+  return err.code === 'code_invalid' && viaEmail
+}
+
 const linkButtonClass =
   'flex h-[54px] items-center justify-center rounded-[14px] bg-ac text-base font-semibold text-acfg hover:text-acfg'
 
 /**
- * /l/$code — the SMS link. Opening the page never uses the code: link previews in SMS and messenger
+ * /l/$code — the SMS or email link. Opening the page never uses the code: link previews in SMS and messenger
  * apps fetch it too. The person taps "Entrar", the page POSTs the code, then goes to their start page.
+ * An expired or used email link goes to the school sign-in's "Este link ya no sirve".
  */
 export function RedeemPage(): ReactElement {
   const locale = useLocale()
   const t = useCommonT()
   useDocumentLang(locale)
   const { code } = useParams({ strict: false })
+  const viaEmail = (useSearch({ strict: false }) as RedeemSearch).via === 'email'
   const navigate = useNavigate()
   const redeem = useRedeem()
   const footer = <PoweredBy label={t('app.poweredBy')} />
@@ -61,10 +74,16 @@ export function RedeemPage(): ReactElement {
       onSuccess: (me) => {
         void navigate({ href: takeAfterLogin() ?? homePath(me), replace: true })
       },
+      onError: (err) => {
+        if (isEmailLinkGone(err, viaEmail)) void navigate({ to: '/escuela', search: { link: 'expired' }, replace: true })
+      },
     })
   }
 
-  if (redeem.isError) {
+  // Still busy while going to the next page (success, or an expired email link on its way to /escuela).
+  const busy = redeem.isPending || redeem.isSuccess || redeem.isError
+
+  if (redeem.isError && !isEmailLinkGone(redeem.error, viaEmail)) {
     const kind = toRedeemError(redeem.error)
     const [title, text] = ERROR_TEXT[kind]
     const canRetry = kind === 'network' || kind === 'other' || kind === 'rateLimited'
@@ -103,8 +122,8 @@ export function RedeemPage(): ReactElement {
       title={t('redeem.title')}
       footer={footer}
       actions={
-        <Button size="lg" block loading={redeem.isPending || redeem.isSuccess} onClick={submit}>
-          {redeem.isPending || redeem.isSuccess ? t('redeem.submitting') : t('redeem.submit')}
+        <Button size="lg" block loading={busy} onClick={submit}>
+          {busy ? t('redeem.submitting') : t('redeem.submit')}
         </Button>
       }
     >

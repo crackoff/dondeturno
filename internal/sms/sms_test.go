@@ -2,7 +2,9 @@ package sms_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"dondeturno/internal/database"
 	"dondeturno/internal/sms"
 	"dondeturno/internal/store"
 	"dondeturno/internal/testdb"
@@ -236,5 +239,86 @@ func TestTexts(t *testing.T) {
 	}
 	if got := sms.LoginText("es", "L"); got != "Tu link para entrar a DondeTurno: L Vence en 15 minutos." {
 		t.Fatal(got)
+	}
+}
+
+func TestInviteGymDailyCap(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	q := store.New(db)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	g := testdb.Gym(t, db, "cap-a", "Cap A")
+	other := testdb.Gym(t, db, "cap-b", "Cap B")
+	phone := func(i int) string { return fmt.Sprintf("+59899%06d", 500000+i) }
+	for i := range sms.MaxInvitesPerGymPerDay {
+		if err := sms.EnqueueInvite(ctx, q, g.ID, phone(i), "invite", now); err != nil {
+			t.Fatalf("invite %d: %v", i, err)
+		}
+	}
+	if err := sms.EnqueueInvite(ctx, q, g.ID, phone(999), "invite", now.Add(time.Minute)); !errors.Is(err, sms.ErrGymInviteLimit) {
+		t.Fatalf("over the cap: %v", err)
+	}
+	if err := sms.EnqueueInvite(ctx, q, other.ID, phone(999), "invite", now.Add(time.Minute)); err != nil {
+		t.Fatalf("other gym: %v", err)
+	}
+	// Sign-in links (no gym) do not count.
+	if err := sms.Enqueue(ctx, q, phone(998), "login", now.Add(time.Minute)); err != nil {
+		t.Fatalf("login link: %v", err)
+	}
+	if err := sms.EnqueueInvite(ctx, q, g.ID, phone(999), "invite", now.Add(24*time.Hour+time.Second)); err != nil {
+		t.Fatalf("after window: %v", err)
+	}
+}
+
+// Concurrent invites of one school near the cap: the gym row lock lets exactly the remaining ones through and
+// refuses the rest at enqueue time (the caller sees ErrGymInviteLimit, nothing is queued past the cap).
+func TestInviteGymCapConcurrent(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	q := store.New(db)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	g := testdb.Gym(t, db, "cap-race", "Cap Race")
+	left := 2
+	for i := range sms.MaxInvitesPerGymPerDay - left {
+		if err := sms.EnqueueInvite(ctx, q, g.ID, fmt.Sprintf("+59899%06d", 600000+i), "invite", now); err != nil {
+			t.Fatalf("invite %d: %v", i, err)
+		}
+	}
+	const n = 8
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = database.InTx(ctx, db, func(_ *sql.Tx, tq *store.Queries) error {
+				if err := sms.EnqueueInvite(ctx, tq, g.ID, fmt.Sprintf("+59899%06d", 700000+i), "invite", now); err != nil {
+					return err
+				}
+				time.Sleep(20 * time.Millisecond) // keep the transaction open: without the lock the others would pass the count
+				return nil
+			})
+		}()
+	}
+	wg.Wait()
+	ok, refused := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, sms.ErrGymInviteLimit):
+			refused++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if ok != left || refused != n-left {
+		t.Fatalf("accepted %d, refused %d; want %d and %d", ok, refused, left, n-left)
+	}
+	queued, err := q.CountRecentInvitesForGym(ctx, store.CountRecentInvitesForGymParams{
+		GymID: sql.NullInt64{Int64: int64(g.ID), Valid: true}, Since: now.Add(-time.Hour),
+	})
+	if err != nil || queued != int64(sms.MaxInvitesPerGymPerDay) {
+		t.Fatalf("queued %d (err %v)", queued, err)
 	}
 }

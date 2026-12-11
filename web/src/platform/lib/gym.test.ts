@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultTimezone, gymStatusKind, isValidSlug, slugify, timezoneLabel, timezoneOptions } from './gym'
+import { defaultTimezone, gymStatusKind, isNewSelfGym, isValidSlug, matchesGymFilter, shortDay, slugify, timezoneLabel, timezoneOptions } from './gym'
 
 describe('platform gym helpers', () => {
   it('builds slugs from names', () => {
@@ -26,5 +26,16 @@ describe('platform gym helpers', () => {
     expect(gymStatusKind({ status: 'active', admins: [pending] })).toBe('pending')
     expect(gymStatusKind({ status: 'active', admins: [pending, signedIn] })).toBe('active')
     expect(gymStatusKind({ status: 'active', admins: [] })).toBe('active')
+  })
+
+  it('marks recent self-registered gyms and filters them', () => {
+    const now = Date.parse('2026-12-10T15:00:00Z')
+    expect(isNewSelfGym({ origin: 'self', created_at: '2026-12-10T12:00:00Z' }, now)).toBe(true)
+    expect(isNewSelfGym({ origin: 'self', created_at: '2026-12-06T12:00:00Z' }, now)).toBe(false)
+    expect(isNewSelfGym({ origin: 'platform', created_at: '2026-12-10T12:00:00Z' }, now)).toBe(false)
+    expect(matchesGymFilter({ origin: 'platform' }, 'all')).toBe(true)
+    expect(matchesGymFilter({ origin: 'platform' }, 'self')).toBe(false)
+    expect(matchesGymFilter({ origin: 'self' }, 'self')).toBe(true)
+    expect(shortDay('2026-12-10T12:00:00Z', 'America/Montevideo')).toBe('10 Dec')
   })
 })

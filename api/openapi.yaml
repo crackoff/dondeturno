@@ -6,7 +6,12 @@ info:
     REST + JSON API of DondeTurno. All paths are relative to `/api/v1`.
 
     Conventions:
-    - Auth: opaque session cookie `dt_session` (HttpOnly, SameSite=Lax), set by `POST /auth/redeem`.
+    - Auth: opaque session cookie `dt_session` (HttpOnly, SameSite=Lax), set by `POST /auth/redeem` (SMS and email
+      links) or by the OAuth callback. Students sign in with an SMS link; school staff with Google or an email link.
+    - OAuth (not JSON, so not listed as operations): `GET /auth/oauth/{provider}/start` redirects to the provider
+      (`google`), `GET /auth/oauth/{provider}/callback` checks state and nonce, accepts only a verified email, sets
+      `dt_session` and redirects to `/` (the SPA routes to the panel or to school registration); on failure it
+      redirects to `/escuela?error=oauth` (`oauth_unverified` when the provider's email is not verified).
     - Mutations (POST/PUT/PATCH/DELETE) that carry a body must send `Content-Type: application/json`
       (except `PUT /me/photo`, multipart). Browsers' `Origin` must be the app's own origin.
     - Errors always use the `Error` shape: `{"error":{"code":"…","message":"…","details":{…}}}`.
@@ -22,7 +27,9 @@ servers:
   - url: /api/v1
 tags:
   - name: auth
-    description: Sign-in by SMS link, current user.
+    description: Sign-in by SMS link (students), Google or email link (school staff), current user.
+  - name: signup
+    description: Self-registration of a school by a signed-in user with a verified email.
   - name: me-photo
     description: Profile photo of the current user.
   - name: student
@@ -76,9 +83,11 @@ paths:
       operationId: authRedeem
       summary: Redeem an SMS link code and start a session
       description: |
-        Called by the `/l/{code}` page (never on GET). Codes are single use.
+        Called by the `/l/{code}` page (never on GET), for SMS and email links. Codes are single use. Redeeming an email
+        link verifies the user's email.
         Error codes: `code_invalid` (400), `link_expired` (410, also for links replaced by a newer invite),
-        `link_used` (410), `rate_limited` (429, 10 per IP per 10 minutes).
+        `link_used` (410), `rate_limited` (429, 10 per IP per 10 minutes). `link_expired` and `link_used` carry
+        `details.channel`: `sms` or `email` (the SPA shows the school screen for email links).
       security: []
       requestBody:
         required: true
@@ -119,6 +128,44 @@ paths:
               description: Expired `dt_session` cookie.
               schema:
                 type: string
+  /auth/options:
+    get:
+      tags: [auth]
+      operationId: getAuthOptions
+      summary: Sign-in options for the school screens
+      description: OAuth providers that are configured, and the Cloudflare Turnstile site key (null when the check is off).
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthOptions'
+  /auth/email-link:
+    post:
+      tags: [auth]
+      operationId: authEmailLink
+      summary: Send a sign-in link by email (school staff)
+      description: |
+        Creates the user if the address is new; opening the link (15 minutes, single use, `/l/{code}`) verifies it.
+        The email is Spanish. Needs a Turnstile token when `AuthOptions.turnstile_site_key` is set.
+        Error codes: `email_invalid` (400), `captcha_failed` (400), `rate_limited` (429; 3 per address per hour,
+        10 per IP per hour, 10 emails per address per day).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailLinkRequest'
+      responses:
+        '204':
+          description: Link sent.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /me:
     get:
       tags: [auth]
@@ -866,7 +913,8 @@ paths:
       description: |
         Creates the user if the phone is new (a user can be in several gyms), the `student` membership,
         an invite token (7 days) and the Spanish invite SMS with the gym name. Students see all the gym's schedules.
-        Error codes: `phone_invalid` (400), `phone_country_not_supported` (400), `student_exists` (409).
+        Error codes: `phone_invalid` (400), `phone_country_not_supported` (400), `student_exists` (409),
+        `invite_limit` (429, the gym reached its daily invite SMS cap).
       requestBody:
         required: true
         content:
@@ -890,6 +938,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /admin/{slug}/students/{id}:
     parameters:
       - $ref: '#/components/parameters/Slug'
@@ -901,7 +951,7 @@ paths:
       description: |
         Changing the phone moves this membership to the user with the new phone (created if needed) and sends a new invite.
         Error codes: `student_not_found` (404), `phone_invalid` (400), `phone_country_not_supported` (400),
-        `student_exists` (409, the new phone already is a student here).
+        `student_exists` (409, the new phone already is a student here), `invite_limit` (429).
       requestBody:
         required: true
         content:
@@ -925,6 +975,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /admin/{slug}/students/{id}/hold:
     parameters:
       - $ref: '#/components/parameters/Slug'
@@ -986,7 +1038,7 @@ paths:
       tags: [admin-students]
       operationId: resendStudentLink
       summary: Send a new invite link ("Reenviar link")
-      description: 'Revokes older unused invite links of that user. Error codes: `student_not_found` (404), `rate_limited` (429).'
+      description: 'Revokes older unused invite links of that user. Error codes: `student_not_found` (404), `rate_limited` (429), `invite_limit` (429, the gym reached its daily invite SMS cap).'
       responses:
         '204':
           description: Sent
@@ -1026,7 +1078,7 @@ paths:
       summary: Add an admin or teacher and send the invite SMS (admin only)
       description: |
         Error codes: `phone_invalid` (400), `phone_country_not_supported` (400), `staff_exists` (409, already staff in
-        this gym; change the role with PATCH).
+        this gym; change the role with PATCH), `invite_limit` (429, the gym reached its daily invite SMS cap).
       requestBody:
         required: true
         content:
@@ -1050,6 +1102,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /admin/{slug}/staff/{id}:
     parameters:
       - $ref: '#/components/parameters/Slug'
@@ -1098,6 +1152,80 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+
+  # ───────────────────────────── signup ─────────────────────────────
+  /signup/slug:
+    get:
+      tags: [signup]
+      operationId: checkSignupSlug
+      summary: Is a school link free?
+      description: |
+        Live check for the registration form (`status`: `available`, `invalid` or `taken`). `suggestions` are free
+        alternatives (up to 3) when it is not available.
+      parameters:
+        - name: slug
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 60
+        - name: name
+          in: query
+          description: School name typed so far (used for suggestions).
+          schema:
+            type: string
+            maxLength: 120
+        - name: country
+          in: query
+          schema:
+            $ref: '#/components/schemas/SignupCountry'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlugCheck'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /signup/schools:
+    post:
+      tags: [signup]
+      operationId: createSignupSchool
+      summary: Register a school; the caller becomes its admin
+      description: |
+        Needs a verified email (Google or an email link). Country is `UY` or `AR`; the timezone must be one of the
+        country's (`America/Montevideo`; `America/Argentina/Buenos_Aires`, `…/Cordoba`, `…/Mendoza`, `…/Ushuaia`),
+        default the first. Records acceptance of the current Terms and Privacy Policy. At most 3 schools per user.
+        Needs a Turnstile token when `AuthOptions.turnstile_site_key` is set.
+        Error codes: `email_not_verified` (403), `terms_required` (400), `captcha_failed` (400), `slug_invalid` (400),
+        `slug_taken` (409, `details.suggestions`: free alternatives), `timezone_invalid` (400), `school_limit` (409),
+        `rate_limited` (429).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchoolSignup'
+      responses:
+        '201':
+          description: Created. The response is the caller's `Me` with the new admin membership.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   # ───────────────────────────── platform ─────────────────────────────
   /platform/gyms:
@@ -1361,6 +1489,14 @@ components:
     GymStatus:
       type: string
       enum: [active, suspended]
+    GymOrigin:
+      type: string
+      enum: [platform, self]
+      description: '`platform` = created by the platform owner, `self` = registered by the school itself.'
+    SignupCountry:
+      type: string
+      enum: [UY, AR]
+      description: Countries where a school can register itself.
     SessionStatus:
       type: string
       enum: [scheduled, cancelled]
@@ -1445,6 +1581,68 @@ components:
           maxLength: 32
           description: The code from `/l/{code}` (8 chars, Crockford base32, case-insensitive).
           examples: [K7Q2X9PM]
+    AuthOptions:
+      type: object
+      required: [providers, turnstile_site_key]
+      properties:
+        providers:
+          type: array
+          description: Configured OAuth providers; start with `GET /auth/oauth/{provider}/start`.
+          items:
+            type: string
+            enum: [google]
+        turnstile_site_key:
+          type: [string, 'null']
+          description: Cloudflare Turnstile site key; null when the check is off (development).
+    EmailLinkRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          examples: [valentina@yogamalvin.uy]
+        turnstile_token:
+          type: string
+          maxLength: 4096
+    SlugCheck:
+      type: object
+      required: [slug, status, suggestions]
+      properties:
+        slug:
+          type: string
+        status:
+          type: string
+          enum: [available, invalid, taken]
+          description: '`invalid`: not a valid link or a reserved word.'
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slug'
+    SchoolSignup:
+      type: object
+      required: [name, slug, country, accept_terms]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          examples: [Yoga Malvín]
+        slug:
+          $ref: '#/components/schemas/Slug'
+        country:
+          $ref: '#/components/schemas/SignupCountry'
+        timezone:
+          type: string
+          maxLength: 64
+          description: One of the country's timezones; default the country's first.
+          examples: [America/Montevideo]
+        accept_terms:
+          type: boolean
+          description: The person ticked "Leí y acepto los Términos y la Política de privacidad". Must be true.
+        turnstile_token:
+          type: string
+          maxLength: 4096
     UpdateMeRequest:
       type: object
       properties:
@@ -1463,14 +1661,23 @@ components:
             $ref: '#/components/schemas/Membership'
     MeUser:
       type: object
-      required: [id, phone, photo_url, locale, is_platform_owner]
+      required: [id, phone, email, email_verified, photo_url, locale, is_platform_owner]
       properties:
         id:
           type: integer
           format: int64
           examples: [1]
         phone:
-          $ref: '#/components/schemas/E164'
+          type: [string, 'null']
+          description: E.164; null for school staff who signed up with Google or an email link.
+          examples: ['+59899123456']
+        email:
+          type: [string, 'null']
+          description: Sign-in email of school staff (Google or email link); null for phone-only users.
+          examples: [valentina@yogamalvin.uy]
+        email_verified:
+          type: boolean
+          description: The email was proven (an opened email link or a verified Google account). Registering a school needs it.
         photo_url:
           type: [string, 'null']
           format: uri
@@ -2127,7 +2334,7 @@ components:
             $ref: '#/components/schemas/StaffMember'
     StaffMember:
       type: object
-      required: [id, user_id, full_name, phone, photo_url, role, invited_at, first_login_at, last_login_at, is_me]
+      required: [id, user_id, full_name, phone, email, photo_url, role, invited_at, first_login_at, last_login_at, is_me]
       properties:
         id:
           type: integer
@@ -2139,7 +2346,12 @@ components:
         full_name:
           type: string
         phone:
-          $ref: '#/components/schemas/E164'
+          type: [string, 'null']
+          description: E.164; null for an admin who signed up by email.
+          examples: ['+59899123456']
+        email:
+          type: [string, 'null']
+          description: Sign-in email (Google or email link), null for phone-only staff.
         photo_url:
           type: [string, 'null']
           format: uri
@@ -2186,7 +2398,7 @@ components:
             $ref: '#/components/schemas/PlatformGym'
     PlatformGym:
       type: object
-      required: [id, slug, name, color, country, timezone, status, logo_url, created_at, admins, student_count, schedule_count]
+      required: [id, slug, name, color, country, timezone, status, origin, logo_url, created_at, admins, student_count, schedule_count]
       properties:
         id:
           type: integer
@@ -2203,6 +2415,8 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/GymStatus'
+        origin:
+          $ref: '#/components/schemas/GymOrigin'
         logo_url:
           type: [string, 'null']
           format: uri
@@ -2220,16 +2434,21 @@ components:
           type: integer
     PlatformGymAdmin:
       type: object
-      required: [membership_id, full_name, phone, first_login_at]
+      required: [membership_id, full_name, phone, email, first_login_at]
       properties:
         membership_id:
           type: integer
           format: int64
         full_name:
           type: string
-          description: May be empty when the owner gave only a phone.
+          description: May be empty when the owner gave only a phone, or the admin signed up by email.
         phone:
-          $ref: '#/components/schemas/E164'
+          type: [string, 'null']
+          description: E.164; null for an admin who signed up by email.
+          examples: ['+59899123456']
+        email:
+          type: [string, 'null']
+          description: Sign-in email of an admin who signed up with Google or an email link.
         first_login_at:
           type: [string, 'null']
           format: date-time
