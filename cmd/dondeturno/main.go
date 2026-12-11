@@ -34,6 +34,7 @@ import (
 	"dondeturno/internal/config"
 	"dondeturno/internal/database"
 	"dondeturno/internal/devseed"
+	"dondeturno/internal/email"
 	"dondeturno/internal/httpserver"
 	"dondeturno/internal/jobs"
 	"dondeturno/internal/media"
@@ -169,6 +170,27 @@ func newSender(cfg config.Config, log *slog.Logger) sms.Sender {
 	return &sms.Console{Logger: log}
 }
 
+// newEmailSender is Resend when DT_RESEND_API_KEY is set, else the console (development: the link is logged).
+func newEmailSender(cfg config.Config, log *slog.Logger) email.Sender {
+	if cfg.ResendAPIKey != "" {
+		return &email.Resend{APIKey: cfg.ResendAPIKey, From: cfg.EmailFrom, APIBase: cfg.ResendAPIBase}
+	}
+	return &email.Console{Logger: log}
+}
+
+// newAuth builds the auth service with the configured school sign-in providers and captcha.
+func newAuth(cfg config.Config, db *sql.DB) *auth.Service {
+	svc := &auth.Service{DB: db, Config: cfg, Limiter: auth.NewLimiter(), OAuth: map[string]auth.OAuthProvider{}}
+	if cfg.GoogleEnabled() {
+		g := &auth.Google{ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret}
+		svc.OAuth[g.Name()] = g
+	}
+	if cfg.TurnstileEnabled() {
+		svc.Captcha = &auth.Turnstile{Secret: cfg.TurnstileSecret, VerifyURL: cfg.TurnstileVerifyURL}
+	}
+	return svc
+}
+
 func serve(ctx context.Context, cfg config.Config, db *sql.DB, log *slog.Logger) error {
 	var migrated atomic.Bool
 	if err := database.Migrate(ctx, db, log); err != nil {
@@ -178,8 +200,8 @@ func serve(ctx context.Context, cfg config.Config, db *sql.DB, log *slog.Logger)
 
 	notifier := alert.Log{Logger: log}
 	sender := newSender(cfg, log)
-	authSvc := &auth.Service{DB: db, Config: cfg, Limiter: auth.NewLimiter()}
-	runner := jobs.NewRunner(jobs.Deps{Config: cfg, DB: db, Logger: log, SMS: sender, Alert: notifier})
+	authSvc := newAuth(cfg, db)
+	runner := jobs.NewRunner(jobs.Deps{Config: cfg, DB: db, Logger: log, SMS: sender, Email: newEmailSender(cfg, log), Alert: notifier})
 	srv := &api.Server{Config: cfg, DB: db, Auth: authSvc, Jobs: runner, Alert: notifier, Logger: log, Media: media.FromConfig(cfg, mediaDir(cfg), log),
 		Billing: billing.New(db, cfg, log)}
 	log.Info("paddle", "env", cfg.PaddleEnv, "checkout", cfg.PaddleCheckout(),

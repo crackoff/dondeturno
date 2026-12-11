@@ -70,6 +70,67 @@ func AllBookingsStatusValues() []BookingsStatus {
 	}
 }
 
+type EmailOutboxStatus string
+
+const (
+	EmailOutboxStatusPending EmailOutboxStatus = "pending"
+	EmailOutboxStatusSent    EmailOutboxStatus = "sent"
+	EmailOutboxStatusFailed  EmailOutboxStatus = "failed"
+)
+
+func (e *EmailOutboxStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmailOutboxStatus(s)
+	case string:
+		*e = EmailOutboxStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmailOutboxStatus: %T", src)
+	}
+	return nil
+}
+
+type NullEmailOutboxStatus struct {
+	EmailOutboxStatus EmailOutboxStatus
+	Valid             bool // Valid is true if EmailOutboxStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmailOutboxStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmailOutboxStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmailOutboxStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmailOutboxStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmailOutboxStatus), nil
+}
+
+func (e EmailOutboxStatus) Valid() bool {
+	switch e {
+	case EmailOutboxStatusPending,
+		EmailOutboxStatusSent,
+		EmailOutboxStatusFailed:
+		return true
+	}
+	return false
+}
+
+func AllEmailOutboxStatusValues() []EmailOutboxStatus {
+	return []EmailOutboxStatus{
+		EmailOutboxStatusPending,
+		EmailOutboxStatusSent,
+		EmailOutboxStatusFailed,
+	}
+}
+
 type GymsCountry string
 
 const (
@@ -128,6 +189,64 @@ func AllGymsCountryValues() []GymsCountry {
 		GymsCountryUY,
 		GymsCountryAR,
 		GymsCountryBR,
+	}
+}
+
+type GymsOrigin string
+
+const (
+	GymsOriginPlatform GymsOrigin = "platform"
+	GymsOriginSelf     GymsOrigin = "self"
+)
+
+func (e *GymsOrigin) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = GymsOrigin(s)
+	case string:
+		*e = GymsOrigin(s)
+	default:
+		return fmt.Errorf("unsupported scan type for GymsOrigin: %T", src)
+	}
+	return nil
+}
+
+type NullGymsOrigin struct {
+	GymsOrigin GymsOrigin
+	Valid      bool // Valid is true if GymsOrigin is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullGymsOrigin) Scan(value interface{}) error {
+	if value == nil {
+		ns.GymsOrigin, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.GymsOrigin.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullGymsOrigin) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.GymsOrigin), nil
+}
+
+func (e GymsOrigin) Valid() bool {
+	switch e {
+	case GymsOriginPlatform,
+		GymsOriginSelf:
+		return true
+	}
+	return false
+}
+
+func AllGymsOriginValues() []GymsOrigin {
+	return []GymsOrigin{
+		GymsOriginPlatform,
+		GymsOriginSelf,
 	}
 }
 
@@ -194,6 +313,7 @@ type LoginTokensPurpose string
 const (
 	LoginTokensPurposeInvite LoginTokensPurpose = "invite"
 	LoginTokensPurposeLogin  LoginTokensPurpose = "login"
+	LoginTokensPurposeEmail  LoginTokensPurpose = "email"
 )
 
 func (e *LoginTokensPurpose) Scan(src interface{}) error {
@@ -234,7 +354,8 @@ func (ns NullLoginTokensPurpose) Value() (driver.Value, error) {
 func (e LoginTokensPurpose) Valid() bool {
 	switch e {
 	case LoginTokensPurposeInvite,
-		LoginTokensPurposeLogin:
+		LoginTokensPurposeLogin,
+		LoginTokensPurposeEmail:
 		return true
 	}
 	return false
@@ -244,6 +365,7 @@ func AllLoginTokensPurposeValues() []LoginTokensPurpose {
 	return []LoginTokensPurpose{
 		LoginTokensPurposeInvite,
 		LoginTokensPurposeLogin,
+		LoginTokensPurposeEmail,
 	}
 }
 
@@ -590,6 +712,22 @@ type Booking struct {
 	CancelledBy  sql.NullInt64
 }
 
+type EmailOutbox struct {
+	ID            uint64
+	ToEmail       string
+	Subject       string
+	TextBody      string
+	HtmlBody      string
+	Status        EmailOutboxStatus
+	Attempts      uint8
+	NextAttemptAt time.Time
+	ExpiresAt     sql.NullTime
+	ProviderMsgID sql.NullString
+	Error         sql.NullString
+	CreatedAt     time.Time
+	SentAt        sql.NullTime
+}
+
 type Gym struct {
 	ID        uint64
 	Slug      string
@@ -600,6 +738,8 @@ type Gym struct {
 	LogoKey   sql.NullString
 	Status    GymsStatus
 	CreatedAt time.Time
+	Origin    GymsOrigin
+	CreatedBy sql.NullInt64
 }
 
 type GymSubscription struct {
@@ -616,16 +756,25 @@ type GymSubscription struct {
 	UpdatedAt            time.Time
 }
 
+type LegalAcceptance struct {
+	ID             uint64
+	UserID         uint64
+	GymID          sql.NullInt64
+	TermsVersion   string
+	PrivacyVersion string
+	AcceptedAt     time.Time
+}
+
 type LoginToken struct {
 	ID        uint64
 	UserID    uint64
 	GymID     sql.NullInt64
 	CodeHash  []byte
-	Purpose   LoginTokensPurpose
 	ExpiresAt time.Time
 	UsedAt    sql.NullTime
 	RevokedAt sql.NullTime
 	CreatedAt time.Time
+	Purpose   LoginTokensPurpose
 }
 
 type Membership struct {
@@ -702,14 +851,28 @@ type SmsOutbox struct {
 	Error         sql.NullString
 	CreatedAt     time.Time
 	SentAt        sql.NullTime
+	GymID         sql.NullInt64
 }
 
 type User struct {
 	ID              uint64
-	PhoneE164       string
 	PhotoKey        sql.NullString
 	Locale          UsersLocale
 	IsPlatformOwner bool
 	CreatedAt       time.Time
 	LastLoginAt     sql.NullTime
+	PhoneE164       sql.NullString
+	Email           sql.NullString
+	EmailVerifiedAt sql.NullTime
+}
+
+type UserIdentity struct {
+	ID             uint64
+	UserID         uint64
+	Provider       string
+	ProviderUserID string
+	Email          sql.NullString
+	Name           sql.NullString
+	CreatedAt      time.Time
+	LastLoginAt    sql.NullTime
 }

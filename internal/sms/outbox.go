@@ -24,8 +24,15 @@ const MaxPerPhonePerDay = 10
 
 const day = 24 * time.Hour
 
+// MaxInvitesPerGymPerDay caps the invite SMS one school queues in any rolling 24 hours (abuse guard for
+// self-registered schools; on top of MaxPerPhonePerDay).
+const MaxInvitesPerGymPerDay = 100
+
 // ErrDailyLimit is returned by Enqueue when the phone already reached MaxPerPhonePerDay.
 var ErrDailyLimit = apperr.New(http.StatusTooManyRequests, "rate_limited", "too many SMS to this phone today, try again tomorrow")
+
+// ErrGymInviteLimit is returned by EnqueueInvite when the gym already reached MaxInvitesPerGymPerDay.
+var ErrGymInviteLimit = apperr.New(http.StatusTooManyRequests, "invite_limit", "this gym sent too many invites today, try again tomorrow")
 
 // Backoff before attempt n+1 after n failed attempts.
 func Backoff(attempts int) time.Duration {
@@ -44,6 +51,37 @@ func Backoff(attempts int) time.Duration {
 // Enqueue stores a message in the outbox. Call it inside the transaction that creates the token,
 // so the SMS goes out only if the change commits. Returns ErrDailyLimit past MaxPerPhonePerDay.
 func Enqueue(ctx context.Context, q *store.Queries, toE164, body string, now time.Time) error {
+	return enqueue(ctx, q, 0, toE164, body, now)
+}
+
+// LockGymInvites locks the gym row, so one school's invite count and insert never interleave with another
+// transaction's and MaxInvitesPerGymPerDay is exact. EnqueueInvite takes it; a transaction that first writes rows
+// referencing the gym (memberships, login tokens) takes it at its start instead, so the shared lock those writes
+// put on the gym row is never upgraded later (two invites of one school would deadlock).
+func LockGymInvites(ctx context.Context, q *store.Queries, gymID uint64) error {
+	_, err := q.LockGymForInvites(ctx, gymID)
+	return err
+}
+
+// EnqueueInvite is Enqueue for an invite a gym sends: it also counts toward the gym's daily cap and returns
+// ErrGymInviteLimit past MaxInvitesPerGymPerDay. Call it inside a transaction (see LockGymInvites).
+func EnqueueInvite(ctx context.Context, q *store.Queries, gymID uint64, toE164, body string, now time.Time) error {
+	if err := LockGymInvites(ctx, q, gymID); err != nil {
+		return err
+	}
+	n, err := q.CountRecentInvitesForGym(ctx, store.CountRecentInvitesForGymParams{
+		GymID: sql.NullInt64{Int64: int64(gymID), Valid: true}, Since: now.Add(-day),
+	})
+	if err != nil {
+		return err
+	}
+	if n >= MaxInvitesPerGymPerDay {
+		return ErrGymInviteLimit
+	}
+	return enqueue(ctx, q, gymID, toE164, body, now)
+}
+
+func enqueue(ctx context.Context, q *store.Queries, gymID uint64, toE164, body string, now time.Time) error {
 	n, err := q.CountRecentSMSForPhone(ctx, store.CountRecentSMSForPhoneParams{PhoneE164: toE164, Since: now.Add(-day)})
 	if err != nil {
 		return err
@@ -51,7 +89,9 @@ func Enqueue(ctx context.Context, q *store.Queries, toE164, body string, now tim
 	if n >= MaxPerPhonePerDay {
 		return ErrDailyLimit
 	}
-	_, err = q.EnqueueSMS(ctx, store.EnqueueSMSParams{PhoneE164: toE164, Body: body, NextAttemptAt: now, CreatedAt: now})
+	_, err = q.EnqueueSMS(ctx, store.EnqueueSMSParams{
+		GymID: sql.NullInt64{Int64: int64(gymID), Valid: gymID != 0}, PhoneE164: toE164, Body: body, NextAttemptAt: now, CreatedAt: now,
+	})
 	return err
 }
 

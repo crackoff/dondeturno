@@ -49,7 +49,8 @@ type Actor struct {
 // Person is a student or staff membership with what the admin screens show.
 type Person struct {
 	Membership  store.Membership
-	Phone       string
+	Phone       string // E.164; "" for staff who signed up by email
+	Email       string // staff who signed up with Google or an email link; "" otherwise
 	PhotoKey    sql.NullString
 	LastLoginAt sql.NullTime
 	// Students only.

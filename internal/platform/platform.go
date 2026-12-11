@@ -27,12 +27,20 @@ var (
 // DefaultColor is the gym color when none is given.
 const DefaultColor = "#0A6E69"
 
-// reserved slugs: words used by app routes or likely to confuse.
+// reserved slugs: words used by app routes (today's or likely ones), legal pages, or likely to confuse.
 var reserved = map[string]bool{
 	"admin": true, "api": true, "app": true, "assets": true, "auth": true, "g": true, "gyms": true, "i": true,
 	"l": true, "login": true, "logout": true, "media": true, "platform": true, "static": true, "www": true,
 	"dondeturno": true, "help": true, "support": true,
+	"en": true, "es": true, "escuela": true, "escuelas": true, "registro": true, "entrar": true, "salir": true,
+	"terminos": true, "terms": true, "privacidad": true, "privacy": true, "reembolsos": true, "refunds": true,
+	"precios": true, "pricing": true, "pago": true, "pagos": true, "checkout": true, "billing": true,
+	"ayuda": true, "soporte": true, "contacto": true, "legal": true, "blog": true, "mail": true, "email": true,
+	"oauth": true, "signup": true, "root": true, "sistema": true, "system": true, "test": true,
 }
+
+// IsReservedSlug reports whether a slug is one of the reserved words.
+func IsReservedSlug(slug string) bool { return reserved[slug] }
 
 // ValidSlug checks a slug that already matches the API pattern against the reserved words.
 func ValidSlug(slug string) error {
@@ -79,7 +87,8 @@ type Gym struct {
 type Admin struct {
 	MembershipID uint64
 	FullName     string
-	Phone        string
+	Phone        string // E.164; "" for an admin who signed up by email
+	Email        string // admins who signed up with Google or an email link; "" otherwise
 	FirstLoginAt sql.NullTime
 }
 
@@ -96,7 +105,7 @@ func (s *Service) List(ctx context.Context) ([]Gym, error) {
 	}
 	byGym := map[uint64][]Admin{}
 	for _, a := range admins {
-		byGym[a.GymID] = append(byGym[a.GymID], Admin{MembershipID: a.ID, FullName: a.FullName, Phone: a.PhoneE164, FirstLoginAt: a.FirstLoginAt})
+		byGym[a.GymID] = append(byGym[a.GymID], Admin{MembershipID: a.ID, FullName: a.FullName, Phone: a.PhoneE164.String, Email: a.Email.String, FirstLoginAt: a.FirstLoginAt})
 	}
 	out := make([]Gym, 0, len(rows))
 	for _, r := range rows {
@@ -125,7 +134,7 @@ func (s *Service) Get(ctx context.Context, id uint64) (Gym, error) {
 	}
 	g := Gym{Gym: r.Gym, Admins: []Admin{}, StudentCount: int(r.StudentCount), ScheduleCount: int(r.ScheduleCount)}
 	for _, a := range admins {
-		g.Admins = append(g.Admins, Admin{MembershipID: a.ID, FullName: a.FullName, Phone: a.PhoneE164, FirstLoginAt: a.FirstLoginAt})
+		g.Admins = append(g.Admins, Admin{MembershipID: a.ID, FullName: a.FullName, Phone: a.PhoneE164.String, Email: a.Email.String, FirstLoginAt: a.FirstLoginAt})
 	}
 	return g, nil
 }

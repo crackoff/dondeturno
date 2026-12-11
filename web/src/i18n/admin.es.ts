@@ -307,6 +307,7 @@ export const adminEs = {
   'staffForm.name': 'Nombre y apellido',
   'staffForm.namePh': 'Ej.: Martín Acosta',
   'staffForm.phone': 'Celular',
+  'staffForm.email': 'Correo electrónico',
   'staffForm.phoneHint': 'Le llega un SMS con un link para entrar al panel.',
   'staffForm.role': 'Rol',
   'staffForm.roleAdmin': 'Admin',
@@ -420,6 +421,7 @@ export const adminEs = {
 
   // ───────── Errors from the API ─────────
   'error.not_implemented': 'Esta función todavía no está disponible.',
+  'error.invite_limit': 'Hoy ya se mandaron muchas invitaciones por SMS desde este gimnasio. Probá de nuevo mañana.',
   'error.activity_not_found': 'No encontramos esta actividad. Puede que alguien la haya borrado.',
   'error.activity_archived': 'Esta actividad está archivada. Activala o elegí otra.',
   'error.confirmation_required': 'Hay reservas que se cancelarían. Confirmá para seguir.',

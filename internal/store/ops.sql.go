@@ -11,6 +11,27 @@ import (
 	"time"
 )
 
+const opsDeleteOldEmail = `-- name: OpsDeleteOldEmail :execrows
+DELETE FROM email_outbox
+WHERE (status = 'sent' AND sent_at < ?)
+   OR (status = 'failed' AND created_at < ?)
+LIMIT 1000
+`
+
+type OpsDeleteOldEmailParams struct {
+	SentBefore   sql.NullTime
+	FailedBefore time.Time
+}
+
+// Sent emails older than sent_before, failed ones created before failed_before.
+func (q *Queries) OpsDeleteOldEmail(ctx context.Context, arg OpsDeleteOldEmailParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, opsDeleteOldEmail, arg.SentBefore, arg.FailedBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const opsDeleteOldSMS = `-- name: OpsDeleteOldSMS :execrows
 DELETE FROM sms_outbox
 WHERE (status = 'sent' AND sent_at < ?)
@@ -48,6 +69,29 @@ type OpsDeleteStaleLoginTokensParams struct {
 // Expired links, and used or revoked ones older than done_before.
 func (q *Queries) OpsDeleteStaleLoginTokens(ctx context.Context, arg OpsDeleteStaleLoginTokensParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, opsDeleteStaleLoginTokens, arg.Now, arg.DoneBefore, arg.DoneBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const opsDeleteUnusedEmailUsers = `-- name: OpsDeleteUnusedEmailUsers :execrows
+DELETE FROM users
+WHERE users.phone_e164 IS NULL AND users.email_verified_at IS NULL AND users.is_platform_owner = FALSE
+  AND users.created_at < ?
+  AND NOT EXISTS (SELECT 1 FROM login_tokens t WHERE t.user_id = users.id)
+  AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = users.id)
+  AND NOT EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = users.id)
+  AND NOT EXISTS (SELECT 1 FROM gyms g WHERE g.created_by = users.id)
+  AND NOT EXISTS (SELECT 1 FROM legal_acceptances a WHERE a.user_id = users.id)
+  AND NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.actor_user_id = users.id)
+LIMIT 1000
+`
+
+// Users made by an email-link request whose link was never opened: no phone, unverified email, no live link
+// (runs after the stale tokens are deleted), nothing attached.
+func (q *Queries) OpsDeleteUnusedEmailUsers(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.ExecContext(ctx, opsDeleteUnusedEmailUsers, before)
 	if err != nil {
 		return 0, err
 	}

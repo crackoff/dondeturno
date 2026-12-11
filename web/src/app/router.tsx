@@ -5,6 +5,7 @@
 //   src/student/routes.tsx   → studentRoutes   (children of authedRoute)
 //   src/admin/routes.tsx     → adminRoutes     (children of authedRoute, lazy chunk)
 //   src/platform/routes.tsx  → platformRoutes  (children of authedRoute, lazy chunk)
+//   src/school/routes.tsx    → schoolPublicRoutes (children of rootRoute) and schoolRoutes (authedRoute), lazy
 // Adding a page inside an area means editing only that area's routes file, never this one.
 import type { QueryClient } from '@tanstack/react-query'
 import { createRouter, type RouterHistory } from '@tanstack/react-router'
@@ -12,6 +13,7 @@ import { adminRoutes } from '@/admin/routes'
 import { authRoutes } from '@/auth/routes'
 import { billingRoutes } from '@/billing/routes'
 import { platformRoutes } from '@/platform/routes'
+import { schoolPublicRoutes, schoolRoutes } from '@/school/routes'
 import { siteRoutes } from '@/site/routes'
 import { studentRoutes } from '@/student/routes'
 import { pageScrollerSelector, PendingScreen } from '@/ui'
@@ -22,7 +24,8 @@ const routeTree = rootRoute.addChildren([
   ...authRoutes,
   ...billingRoutes,
   ...siteRoutes,
-  authedRoute.addChildren([...studentRoutes, ...adminRoutes, ...platformRoutes]),
+  ...schoolPublicRoutes,
+  authedRoute.addChildren([...studentRoutes, ...adminRoutes, ...platformRoutes, ...schoolRoutes]),
 ])
 
 /** `history` is only for tests (a memory history); the app uses the browser one. */

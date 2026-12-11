@@ -77,10 +77,13 @@ Single origin, gym chosen inside the app. One person can belong to several gyms 
 | `https://dondeturno.app/en/terms`, `/en/privacy`, `/en/refunds` | The same three texts in English (a translation) |
 | `https://dondeturno.app/g/{gymSlug}` | Student app for a specific gym (deep link) |
 | `https://dondeturno.app/login` | Phone input screen (the student sign-in) |
-| `https://dondeturno.app/l/{code}` | SMS short link → redeems the login token |
-| `https://dondeturno.app/admin/{gymSlug}/…` | Admin panel: Horarios, Actividades, Estudiantes |
+| `https://dondeturno.app/l/{code}` | SMS or email short link → redeems the login token |
+| `https://dondeturno.app/escuela` | School staff sign-in: Google or an email link (§5.3) |
+| `https://dondeturno.app/escuela/nueva` | "Creá tu escuela": self-registration, needs a verified email |
+| `https://dondeturno.app/admin/{gymSlug}/…` | Admin panel: Horarios, Actividades, Estudiantes, Equipo; `inicio` = "Primeros pasos" after registering |
 | `https://dondeturno.app/platform/…` | Platform owner: gyms |
 | `https://dondeturno.app/api/v1/…` | API |
+| `https://dondeturno.app/api/v1/auth/oauth/google/callback` | Google sign-in callback (the redirect URI registered in Google Cloud) |
 | `https://media.dondeturno.app/…` | Photos (R2 public bucket on a custom domain) |
 
 Tenant isolation:
@@ -94,7 +97,7 @@ Tenant isolation:
 
 | Role | Where it lives | Can |
 |---|---|---|
-| Platform owner | `users.is_platform_owner` | Create gyms, set the first admin by phone, suspend/resume gyms. UI in English |
+| Platform owner | `users.is_platform_owner` | Create gyms, set the first admin by phone, suspend/resume gyms (also self-registered ones). UI in English |
 | Gym admin | `memberships.role = 'admin'` | Everything in the gym: activity types, schedules, sessions, students, hold/unhold, staff (admins and teachers), resend links, rosters |
 | Teacher | `memberships.role = 'teacher'` | Same admin panel as an admin, except: cannot hold/unhold students and cannot manage staff (otherwise a teacher could make themselves admin) |
 | Student | `memberships.role = 'student'` | See the calendars of all the gym's schedules, book and cancel, change own photo, choose language |
@@ -102,10 +105,11 @@ Tenant isolation:
 - A person can be staff (admin or teacher) in one gym and student in another (or both in the same gym): one membership row per role.
 - For teachers the hold controls are hidden in the UI and the hold endpoints return `403`.
 - A suspended gym: admins and students get a "gym suspended" screen; data is kept.
+- Schools can also register themselves (`/escuela/nueva`, `gyms.origin = 'self'`); the person who registers becomes the gym admin.
 
 ---
 
-## 5. Authentication — SMS links
+## 5. Authentication — SMS links, Google, email links
 
 ### 5.1 Flows
 
@@ -147,10 +151,25 @@ Returning user after logout:
 | Session | Opaque 32-byte token in cookie `dt_session`; hash in `auth_sessions`; 180-day sliding expiry |
 | Logout | Deletes the session row, clears the cookie, goes to `/login` |
 | Rate limits | `request-link`: 3 per phone per hour, 10 per IP per hour (in app, keyed by `CF-Connecting-IP`) + Cloudflare WAF rule on the path. `redeem`: 10 per IP per 10 min |
-| Resend | Admin "Reenviar link" creates a new invite token; older unused ones for that user are revoked |
+| Resend | Admin "Reenviar link" creates a new invite token; older unused ones for that user from the same gym are revoked |
 | CSRF | SameSite=Lax cookie + mutations require `Content-Type: application/json` + `Origin` check |
 
-Admins and the platform owner log in the same way (phone + SMS link).
+Students always sign in by SMS link. Staff added by phone and the platform owner sign in the same way; school staff with an email sign in with Google or an email link (§5.3).
+
+### 5.3 School staff: Google or email link
+
+`/escuela` (board `SchoolSignIn`) offers both; each ends in the same `dt_session` cookie as an SMS link.
+
+| Item | Value |
+|---|---|
+| Google | OpenID Connect code flow with PKCE (S256), plain `net/http` behind the `auth.OAuthProvider` interface (more providers later). `GET /api/v1/auth/oauth/google/start` puts state, nonce and verifier into a signed, HttpOnly, 10-minute cookie `dt_oauth` (path `/api/v1/auth/oauth/`, key random per process) and redirects to Google; `…/callback` checks the cookie and state, exchanges the code, checks the ID token's issuer, audience, expiry and nonce, and accepts only `email_verified` accounts. The Google subject id is stored in `user_identities`. A new identity is linked (to the user with that email, or a new user) only when Google owns the mailbox: Gmail, or a Workspace account whose `hd` is the address's domain. Any other address may have changed hands since Google verified it, so it gets `/escuela?error=oauth_email` and signs in with the email link; identities linked earlier keep working. Success lands on `/escuela`, which sends the person on to the remembered page or their start page. Errors go back to `/escuela?error=oauth` or `?error=oauth_unverified`; 20 callbacks per IP per 10 min |
+| Email link | `POST /api/v1/auth/email-link {email, turnstile_token}` creates the user if the address is new, makes a `login_tokens` row (purpose `email`, hash only, 15 minutes, single use) and queues a Spanish email (board `EmailSignIn`) in `email_outbox`. The link is the same `/l/{code}` page as SMS, with `?via=email`; redeeming it sets `email_verified_at`. Expired or used email links show `SchoolSignInExpired` (`details.channel = "email"`). Limits: 3 per address per hour, 10 per IP per hour, 10 emails per address per day |
+| Email sending | `email_outbox` worker (like SMS; a sign-in email is not sent or retried after its link expires) → Resend HTTP API (`DT_RESEND_API_KEY`, `DT_EMAIL_FROM`). Without a key (dev) the link is written to the log |
+| Bot check | Cloudflare Turnstile on the email-link request and on registration, verified server-side (`DT_TURNSTILE_SITE_KEY`, `DT_TURNSTILE_SECRET`; off when unset in dev, required in production). `GET /api/v1/auth/options` tells the SPA the site key and the configured providers |
+| Start page | A signed-in user with a verified email and no membership goes to `/escuela/nueva`; with a gym, to its admin panel |
+| Phone users | Unchanged: a user may have a phone, an email or both; phone sign-in, invites and SMS links work as before |
+
+Registration (`POST /api/v1/signup/schools`, board `SchoolRegister`): verified email required; country `UY` or `AR`, timezone one of the country's; slug checked live (`GET /api/v1/signup/slug`, reserved words refused, up to 3 free suggestions); acceptance of the current Terms (`/terminos`) and Privacy Policy (`/privacidad`) stored with version and time in `legal_acceptances`; Turnstile; at most 3 schools per user, 5 registrations per user and 10 per IP per hour. The new gym gets `origin = 'self'`, `created_by`, and an admin membership for the user, then the SPA opens "Primeros pasos" (`/admin/{slug}/inicio`). Invite SMS are capped at 100 per school per rolling day on top of 10 SMS per phone per day; a school's invites are counted and queued under a lock on its gym row, so concurrent invites cannot pass the cap. A new invite revokes only the same gym's older unused invites.
 
 ---
 
@@ -164,6 +183,8 @@ erDiagram
   users ||--o{ memberships : has
   users ||--o{ auth_sessions : has
   users ||--o{ login_tokens : has
+  users ||--o{ user_identities : has
+  users ||--o{ legal_acceptances : accepts
   gyms ||--o{ activities : has
   gyms ||--o{ schedules : has
   schedules ||--o{ session_templates : has
@@ -181,17 +202,20 @@ Conventions: InnoDB, `utf8mb4` / `utf8mb4_unicode_520_ci` (accent-insensitive se
 
 | Table | Columns |
 |---|---|
-| `gyms` | `id`, `slug` (unique), `name`, `country` (`UY`/`AR`/`BR`), `timezone` (IANA, e.g. `America/Montevideo`), `color`, `logo_key`, `status` (`active`/`suspended`), `created_at` |
-| `users` | `id`, `phone_e164` (unique), `photo_key`, `locale` (`es`/`en`, default `es`), `is_platform_owner`, `created_at`, `last_login_at` |
+| `gyms` | `id`, `slug` (unique), `name`, `country` (`UY`/`AR`/`BR`), `timezone` (IANA, e.g. `America/Montevideo`), `color`, `logo_key`, `status` (`active`/`suspended`), `origin` (`platform`/`self`), `created_by` (user, NULL for older gyms), `created_at` |
+| `users` | `id`, `phone_e164` (unique, NULL for email-only school staff), `email` (unique, NULL), `email_verified_at`, `photo_key`, `locale` (`es`/`en`, default `es`), `is_platform_owner`, `created_at`, `last_login_at` |
+| `user_identities` | `id`, `user_id`, `provider` (`google`), `provider_user_id` (unique per provider), `email`, `name`, `created_at`, `last_login_at` |
+| `legal_acceptances` | `id`, `user_id`, `gym_id`, `terms_version`, `privacy_version`, `accepted_at` |
 | `memberships` | `id`, `gym_id`, `user_id`, `role` (`student`/`teacher`/`admin`), `full_name` (as the gym entered it), `status` (`active`/`hold`), `hold_since`, `invited_at`, `first_login_at`; unique `(gym_id, user_id, role)` |
 | `activities` | `id`, `gym_id`, `name`, `color`, `default_duration_min`, `default_capacity`, `active` |
 | `schedules` | `id`, `gym_id`, `name` ("Adultos · Verano"), `valid_from`, `valid_to` — visible to every student of the gym as soon as it has classes |
 | `session_templates` | `id`, `gym_id`, `schedule_id`, `activity_id`, `weekday`, `start_local` (TIME), `duration_min`, `capacity`, `valid_from`, `valid_to` — weekly repeat |
 | `sessions` | `id`, `gym_id`, `schedule_id`, `activity_id`, `template_id` (NULL = one-time), `starts_at`, `ends_at`, `capacity`, `status` (`scheduled`/`cancelled`), `cancel_reason`; index `(gym_id, schedule_id, starts_at)` |
 | `bookings` | `id`, `gym_id`, `session_id`, `membership_id`, `user_id`, `starts_at`, `ends_at` (copy of the session time), `status` (`booked`/`cancelled`), `active_key` (generated, see §7), `created_at`, `cancelled_at`, `cancelled_by`; index `(user_id, status, starts_at)` |
-| `login_tokens` | `id`, `user_id`, `gym_id` (for the invite text), `code_hash` (unique), `purpose` (`invite`/`login`), `expires_at`, `used_at`, `revoked_at` |
+| `login_tokens` | `id`, `user_id`, `gym_id` (for the invite text), `code_hash` (unique), `purpose` (`invite`/`login`/`email`), `expires_at`, `used_at`, `revoked_at` |
 | `auth_sessions` | `id`, `user_id`, `token_hash` (unique), `created_at`, `last_seen_at`, `expires_at`, `user_agent` |
-| `sms_outbox` | `id`, `phone_e164`, `body`, `status` (`pending`/`sent`/`failed`), `attempts`, `next_attempt_at`, `provider_msg_id`, `error`, `created_at` |
+| `sms_outbox` | `id`, `gym_id` (invites: the sending gym, for the daily cap), `phone_e164`, `body`, `status` (`pending`/`sent`/`failed`), `attempts`, `next_attempt_at`, `provider_msg_id`, `error`, `created_at` |
+| `email_outbox` | `id`, `to_email`, `subject`, `text_body`, `html_body`, `status` (`pending`/`sent`/`failed`), `attempts`, `next_attempt_at`, `expires_at` (sign-in links: never sent or retried after it), `provider_msg_id`, `error`, `created_at`, `sent_at` |
 | `audit_log` | `id`, `gym_id`, `actor_user_id`, `action`, `entity`, `entity_id`, `data` (JSON), `at` |
 | `gym_subscriptions` | `id`, `gym_id`, `paddle_subscription_id` (unique), `paddle_customer_id`, `status` (Paddle's: `active`/`trialing`/`past_due`/`paused`/`canceled`), `current_period_end`, `cancel_at_period_end`, `ended_at`, `paddle_updated_at` (newest Paddle change applied), `created_at`, `updated_at` |
 | `paddle_events` | `event_id` (primary key: each webhook is applied once), `event_type`, `occurred_at`, `received_at` |
@@ -248,7 +272,9 @@ All JSON. Errors: `{ "error": { "code": "phone_not_found", "message": "…" } }`
 
 | Group | Endpoints |
 |---|---|
-| Auth | `POST /auth/request-link` · `POST /auth/redeem` · `POST /auth/logout` · `GET /me` (user, memberships, gyms) · `PATCH /me` (`locale`) · `PUT /me/photo` · `DELETE /me/photo` |
+| Auth | `POST /auth/request-link` · `POST /auth/redeem` · `POST /auth/logout` · `GET /auth/options` · `POST /auth/email-link` · `GET /me` (user, memberships, gyms) · `PATCH /me` (`locale`) · `PUT /me/photo` · `DELETE /me/photo` |
+| OAuth | `GET /auth/oauth/{provider}/start` · `GET /auth/oauth/{provider}/callback` — browser redirects, outside the OpenAPI contract |
+| Signup | `GET /signup/slug?slug=&name=&country=` · `POST /signup/schools` |
 | Student | `GET /gyms/{slug}/calendar?from=&to=` · `POST /gyms/{slug}/sessions/{id}/booking` · `DELETE /gyms/{slug}/sessions/{id}/booking` · `GET /gyms/{slug}/my-bookings?upcoming=true` |
 | Admin · activities | `GET/POST /admin/{slug}/activities` · `PATCH/DELETE /admin/{slug}/activities/{id}` |
 | Admin · schedules | `GET/POST /admin/{slug}/schedules` · `PATCH/DELETE …/{id}` · `GET …/{id}/week?start=` |
@@ -273,12 +299,14 @@ Health endpoints live on a second, plain-HTTP listener bound to `127.0.0.1:8081`
 cmd/dondeturno/main.go        config, wiring, servers, jobs; subcommands: serve (default), migrate, backup
 internal/
   api/                        generated OpenAPI server + handlers (thin)
-  auth/                       links, sessions, middleware, rate limits
+  auth/                       links, sessions, middleware, rate limits, Google OAuth, email links, Turnstile
   booking/                    calendar, book/cancel rules
   schedule/                   activities, schedules, templates, expansion
   people/                     students, admins, hold
   platform/                   gyms
+  signup/                     school self-registration, slug check and suggestions
   sms/                        Sender interface, Twilio, dev console sender, outbox worker
+  email/                      Sender interface, Resend, dev console sender, outbox
   media/                      photo validation, R2 client (S3 API)
   backup/                     mariadb-dump → gzip → local + R2
   jobs/                       runner guarded by MariaDB GET_LOCK()
@@ -302,8 +330,9 @@ deploy/                       systemd units, run.sh template, Cloudflare notes
 | Job | When |
 |---|---|
 | SMS outbox sender | Every few seconds; `FOR UPDATE SKIP LOCKED`; retries with backoff up to 5 times |
+| Email outbox sender | Same as SMS, through Resend |
 | Session expansion | Daily at 03:00 gym time + after any template change |
-| Cleanup | Daily: expired tokens and sessions |
+| Cleanup | Daily: expired tokens and sessions, old outbox rows, users made by an email-link request that was never opened |
 
 ---
 
@@ -414,6 +443,12 @@ DT_R2_SECRET_ACCESS_KEY=… \
 DT_R2_MEDIA_BUCKET=dondeturno-media \
 DT_R2_BACKUP_BUCKET=dondeturno-backups \
 DT_MEDIA_URL=https://media.dondeturno.app \
+DT_GOOGLE_CLIENT_ID=… \
+DT_GOOGLE_CLIENT_SECRET=… \
+DT_RESEND_API_KEY=… \
+DT_EMAIL_FROM='DondeTurno <no-responder@dondeturno.app>' \
+DT_TURNSTILE_SITE_KEY=… \
+DT_TURNSTILE_SECRET=… \
 DT_PADDLE_ENV=production \
 DT_PADDLE_CLIENT_TOKEN=live_… \
 DT_PADDLE_PRICE_ID=pri_… \
@@ -421,6 +456,8 @@ DT_PADDLE_API_KEY=pdl_live_apikey_… \
 DT_PADDLE_WEBHOOK_SECRET=pdl_ntfset_… \
 exec /srv/dondeturno/dondeturno "$@"
 ```
+
+School sign-in settings: `DT_GOOGLE_CLIENT_ID` / `DT_GOOGLE_CLIENT_SECRET` (Google OAuth web client; unset = no Google button), `DT_RESEND_API_KEY` (required in production; unset in dev = links in the log), `DT_EMAIL_FROM` (sender on a domain verified in Resend), `DT_TURNSTILE_SITE_KEY` / `DT_TURNSTILE_SECRET` (required in production; unset in dev = no bot check). Each pair must be set together.
 
 ### 13.2 systemd units
 
@@ -504,12 +541,12 @@ ssh <host> journalctl -u dondeturno -n 50 --no-pager
 
 ## 14. Security and privacy
 
-- Personal data: phone numbers and names only. Phones are shown in full only to admins of the gym that has the person.
+- Personal data: phone numbers, names, and the email of school staff who sign in by email or Google. Phones are shown in full only to admins of the gym that has the person.
 - Session and link tokens are stored only as hashes.
 - The app runs as a non-root user with systemd sandboxing; its MariaDB user has rights only on `dondeturno.*` and connects over the local socket.
 - Origin reachable only through Cloudflare (Authenticated Origin Pulls); real client IP from `CF-Connecting-IP`.
-- Security headers: strict CSP (self + `media.dondeturno.app`, plus, only when `DT_PADDLE_CLIENT_TOKEN` is set, Paddle's checkout: `cdn.paddle.com` scripts and `*.paddle.com` frames and requests), HSTS, `X-Content-Type-Options`, `Referrer-Policy: same-origin`.
-- Audit log for hold/unhold, student create/edit, session cancel, gym suspend, logo subscription changes.
+- Security headers: strict CSP (self + `media.dondeturno.app`; `challenges.cloudflare.com` for scripts and frames only when Turnstile is on; Paddle's checkout, `cdn.paddle.com` scripts and `*.paddle.com` frames and requests, only when `DT_PADDLE_CLIENT_TOKEN` is set), HSTS, `X-Content-Type-Options`, `Referrer-Policy: same-origin`.
+- Audit log for hold/unhold, student create/edit, session cancel, gym suspend, school self-registration, logo subscription changes.
 - Card data never reaches DondeTurno: Paddle's checkout runs in Paddle's frame. The server stores only Paddle ids and the subscription state.
 
 ---

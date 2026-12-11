@@ -20,8 +20,20 @@ export function member(id: number, role: Membership['role'], slug: string, name 
   return { id, role, status: 'active', full_name: 'Ana Pérez', gym: gym(slug, name) }
 }
 
-export function meOf(memberships: Membership[], owner = false): Me {
-  return { user: { id: 1, phone: '+59899123456', photo_url: null, locale: 'es', is_platform_owner: owner }, memberships }
+/** A signed-in person; with `email`, school staff who signed in by email or Google (no phone). */
+export function meOf(memberships: Membership[], owner = false, email: string | null = null): Me {
+  return {
+    user: {
+      id: 1,
+      phone: email ? null : '+59899123456',
+      email,
+      email_verified: email !== null,
+      photo_url: null,
+      locale: 'es',
+      is_platform_owner: owner,
+    },
+    memberships,
+  }
 }
 
 /**

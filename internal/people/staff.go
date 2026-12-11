@@ -6,6 +6,7 @@ import (
 
 	"dondeturno/internal/auth"
 	"dondeturno/internal/database"
+	"dondeturno/internal/sms"
 	"dondeturno/internal/store"
 )
 
@@ -21,7 +22,7 @@ func (s *Service) ListStaff(ctx context.Context, gymID uint64) ([]Person, error)
 	}
 	list := make([]Person, 0, len(rows))
 	for _, r := range rows {
-		list = append(list, Person{Membership: r.Membership, Phone: r.PhoneE164, PhotoKey: r.PhotoKey, LastLoginAt: r.LastLoginAt})
+		list = append(list, Person{Membership: r.Membership, Phone: r.PhoneE164.String, Email: r.Email.String, PhotoKey: r.PhotoKey, LastLoginAt: r.LastLoginAt})
 	}
 	return list, nil
 }
@@ -32,7 +33,7 @@ func (s *Service) GetStaff(ctx context.Context, gymID, id uint64) (Person, error
 	if err != nil {
 		return Person{}, notFound(err, ErrStaffNotFound)
 	}
-	return Person{Membership: r.Membership, Phone: r.PhoneE164, PhotoKey: r.PhotoKey, LastLoginAt: r.LastLoginAt}, nil
+	return Person{Membership: r.Membership, Phone: r.PhoneE164.String, Email: r.Email.String, PhotoKey: r.PhotoKey, LastLoginAt: r.LastLoginAt}, nil
 }
 
 // NewStaff is the "add admin or teacher" form.
@@ -47,6 +48,10 @@ type NewStaff struct {
 func (s *Service) CreateStaff(ctx context.Context, a Actor, in NewStaff) (Person, error) {
 	var id uint64
 	err := database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+		// Before the membership row (it references the gym): see sms.LockGymInvites.
+		if err := sms.LockGymInvites(ctx, q, a.Gym.ID); err != nil {
+			return err
+		}
 		uid64, err := q.UpsertUserByPhone(ctx, in.Phone)
 		if err != nil {
 			return err

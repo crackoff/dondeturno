@@ -127,24 +127,37 @@ const (
 	paddleHosts   = "https://*.paddle.com"
 )
 
-// SecurityHeaders sets CSP and the other security headers on every response (§14). Paddle's hosts are allowed
-// only when the checkout is configured.
+// turnstileOrigin serves the Cloudflare Turnstile script and its iframe (school registration, email sign-in).
+const turnstileOrigin = "https://challenges.cloudflare.com"
+
+// SecurityHeaders sets CSP and the other security headers on every response (§14). Turnstile's origin is allowed
+// when Turnstile is configured, Paddle's hosts when the logo checkout is.
 func SecurityHeaders(cfg config.Config) Middleware {
-	scripts, hosts, frames := "", "", "'self'"
+	scripts, frames, styles, fonts, conns := "'self'", "'self'", "'self' 'unsafe-inline'", "'self'", "'self'"
+	imgs := "'self' data: blob: " + originOf(cfg.MediaURL)
 	permissions := "camera=(), microphone=(), geolocation=(), payment=()"
+	if cfg.TurnstileEnabled() {
+		scripts += " " + turnstileOrigin
+		frames += " " + turnstileOrigin
+	}
 	if cfg.PaddleClientToken != "" {
-		scripts, hosts, frames = " "+paddleScripts, " "+paddleHosts, paddleHosts
+		scripts += " " + paddleScripts
+		styles += " " + paddleScripts
+		fonts += " " + paddleScripts
+		imgs += " " + paddleHosts
+		conns += " " + paddleHosts
+		frames += " " + paddleHosts
 		// payment: Apple Pay / Google Pay inside Paddle's checkout frame.
 		permissions = `camera=(), microphone=(), geolocation=(), payment=("https://buy.paddle.com" "https://sandbox-buy.paddle.com")`
 	}
 	csp := strings.Join([]string{
 		"default-src 'self'",
-		"script-src 'self'" + scripts,
-		"style-src 'self' 'unsafe-inline'" + scripts,
-		"img-src 'self' data: blob: " + originOf(cfg.MediaURL) + hosts,
-		"font-src 'self'" + scripts,
-		"connect-src 'self'" + hosts,
+		"script-src " + scripts,
 		"frame-src " + frames,
+		"style-src " + styles,
+		"img-src " + imgs,
+		"font-src " + fonts,
+		"connect-src " + conns,
 		"manifest-src 'self'",
 		"worker-src 'self'",
 		"object-src 'none'",

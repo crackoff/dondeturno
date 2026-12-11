@@ -1,10 +1,12 @@
-// Package auth implements SMS-link sign-in, sessions, rate limits and the authorization middleware (§5).
+// Package auth implements sign-in (SMS links for everyone; Google and email links for school staff), sessions,
+// rate limits and the authorization middleware (§5).
 package auth
 
 import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
 	"time"
 
 	"dondeturno/internal/apperr"
@@ -54,6 +56,13 @@ type Service struct {
 	Config  config.Config
 	Limiter *Limiter
 	Now     func() time.Time // nil → time.Now
+	// Captcha checks Turnstile tokens; nil = off (development, tests).
+	Captcha *Turnstile
+	// OAuth providers by name ("google"); empty = no OAuth sign-in.
+	OAuth map[string]OAuthProvider
+
+	stateKeyOnce  sync.Once
+	stateKeyBytes []byte
 }
 
 func (s *Service) now() time.Time {
@@ -77,6 +86,10 @@ func ParsePhone(country, typed string) (string, error) {
 
 // Link builds the SMS short link for a code.
 func (s *Service) Link(code string) string { return s.Config.LinkBase() + "/l/" + code }
+
+// EmailLink is the link in sign-in emails: the same page, marked so it can still offer the school sign-in after
+// the token is gone (expired links are deleted by the cleanup job).
+func (s *Service) EmailLink(code string) string { return s.Link(code) + "?via=email" }
 
 // RequestLink sends a login link to a known phone (POST /auth/request-link).
 func (s *Service) RequestLink(ctx context.Context, country, typed, locale, ip string) error {
@@ -123,7 +136,7 @@ func (s *Service) RequestLink(ctx context.Context, country, typed, locale, ip st
 		if err != nil {
 			return err
 		}
-		return sms.Enqueue(ctx, q, u.PhoneE164, sms.LoginText(locale, s.Link(code)), now)
+		return sms.Enqueue(ctx, q, u.PhoneE164.String, sms.LoginText(locale, s.Link(code)), now)
 	})
 }
 
@@ -137,12 +150,18 @@ type Invite struct {
 	Role string
 }
 
-// IssueInvite creates an invite token (7 days), revokes older unused invites of the user and queues the
+// IssueInvite creates an invite token (7 days), revokes older unused invites of the user from this gym and queues the
 // Spanish invite SMS. Call it inside the transaction that creates or changes the membership (phase 2:
 // students, staff, platform first admin, "Reenviar link"). Returns the link (useful in tests).
 func (s *Service) IssueInvite(ctx context.Context, q *store.Queries, inv Invite) (string, error) {
 	now := s.now()
-	if err := q.RevokeUnusedInvites(ctx, store.RevokeUnusedInvitesParams{Now: sql.NullTime{Time: now, Valid: true}, UserID: inv.UserID}); err != nil {
+	// Before the token row (it references the gym): see sms.LockGymInvites.
+	if err := sms.LockGymInvites(ctx, q, inv.GymID); err != nil {
+		return "", err
+	}
+	if err := q.RevokeUnusedInvites(ctx, store.RevokeUnusedInvitesParams{
+		Now: sql.NullTime{Time: now, Valid: true}, UserID: inv.UserID, GymID: sql.NullInt64{Int64: int64(inv.GymID), Valid: true},
+	}); err != nil {
 		return "", err
 	}
 	code, err := createToken(ctx, q, inv.UserID, inv.GymID, store.LoginTokensPurposeInvite, now.Add(InviteTTL))
@@ -154,7 +173,7 @@ func (s *Service) IssueInvite(ctx context.Context, q *store.Queries, inv Invite)
 	if inv.Role == "admin" || inv.Role == "teacher" {
 		body = sms.StaffInviteText(inv.GymName, inv.Role, link)
 	}
-	if err := sms.Enqueue(ctx, q, inv.Phone, body, now); err != nil {
+	if err := sms.EnqueueInvite(ctx, q, inv.GymID, inv.Phone, body, now); err != nil {
 		return "", err
 	}
 	return link, nil
@@ -210,11 +229,16 @@ func (s *Service) Redeem(ctx context.Context, rawCode, ip, userAgent string) (*R
 		if err != nil {
 			return err
 		}
+		// The SPA shows the school screen ("Este link ya no sirve") for email links.
+		channel := map[string]any{"channel": "sms"}
+		if t.Purpose == store.LoginTokensPurposeEmail {
+			channel["channel"] = "email"
+		}
 		switch {
 		case t.UsedAt.Valid:
-			stateErr = ErrLinkUsed
+			stateErr = ErrLinkUsed.WithDetails(channel)
 		case t.RevokedAt.Valid, !now.Before(t.ExpiresAt):
-			stateErr = ErrLinkExpired
+			stateErr = ErrLinkExpired.WithDetails(channel)
 		}
 		if stateErr != nil {
 			return stateErr
@@ -222,24 +246,16 @@ func (s *Service) Redeem(ctx context.Context, rawCode, ip, userAgent string) (*R
 		if err := q.MarkLoginTokenUsed(ctx, store.MarkLoginTokenUsedParams{UsedAt: sql.NullTime{Time: now, Valid: true}, ID: t.ID}); err != nil {
 			return err
 		}
-		token := NewSessionToken()
-		exp := now.Add(SessionTTL)
-		if _, err := q.CreateAuthSession(ctx, store.CreateAuthSessionParams{
-			UserID: t.UserID, TokenHash: HashSessionToken(token), CreatedAt: now, LastSeenAt: now, ExpiresAt: exp, UserAgent: userAgent,
-		}); err != nil {
-			return err
+		if t.Purpose == store.LoginTokensPurposeEmail { // opening the emailed link proves the address
+			if err := q.SetUserEmailVerified(ctx, store.SetUserEmailVerifiedParams{EmailVerifiedAt: sql.NullTime{Time: now, Valid: true}, ID: t.UserID}); err != nil {
+				return err
+			}
 		}
-		if err := q.SetUserLastLogin(ctx, store.SetUserLastLoginParams{LastLoginAt: sql.NullTime{Time: now, Valid: true}, ID: t.UserID}); err != nil {
-			return err
-		}
-		if err := q.MarkUserMembershipsFirstLogin(ctx, store.MarkUserMembershipsFirstLoginParams{FirstLoginAt: sql.NullTime{Time: now, Valid: true}, UserID: t.UserID}); err != nil {
-			return err
-		}
-		u, err := q.GetUserByID(ctx, t.UserID)
+		r, err := startSession(ctx, q, t.UserID, now, userAgent)
 		if err != nil {
 			return err
 		}
-		out = Redeemed{User: u, SessionToken: token, ExpiresAt: exp}
+		out = r
 		return nil
 	})
 	if stateErr != nil {
@@ -249,6 +265,32 @@ func (s *Service) Redeem(ctx context.Context, rawCode, ip, userAgent string) (*R
 		return nil, err
 	}
 	return &out, nil
+}
+
+// startSession creates the dt_session of a user who just proved who they are (link or OAuth), inside the
+// sign-in transaction.
+func startSession(ctx context.Context, q *store.Queries, userID uint64, now time.Time, userAgent string) (Redeemed, error) {
+	if len(userAgent) > 255 {
+		userAgent = userAgent[:255]
+	}
+	token := NewSessionToken()
+	exp := now.Add(SessionTTL)
+	if _, err := q.CreateAuthSession(ctx, store.CreateAuthSessionParams{
+		UserID: userID, TokenHash: HashSessionToken(token), CreatedAt: now, LastSeenAt: now, ExpiresAt: exp, UserAgent: userAgent,
+	}); err != nil {
+		return Redeemed{}, err
+	}
+	if err := q.SetUserLastLogin(ctx, store.SetUserLastLoginParams{LastLoginAt: sql.NullTime{Time: now, Valid: true}, ID: userID}); err != nil {
+		return Redeemed{}, err
+	}
+	if err := q.MarkUserMembershipsFirstLogin(ctx, store.MarkUserMembershipsFirstLoginParams{FirstLoginAt: sql.NullTime{Time: now, Valid: true}, UserID: userID}); err != nil {
+		return Redeemed{}, err
+	}
+	u, err := q.GetUserByID(ctx, userID)
+	if err != nil {
+		return Redeemed{}, err
+	}
+	return Redeemed{User: u, SessionToken: token, ExpiresAt: exp}, nil
 }
 
 // Logout deletes the session of the token (no-op for unknown tokens).

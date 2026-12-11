@@ -100,7 +100,7 @@ func (q *Queries) DeleteExpiredLoginTokens(ctx context.Context, expiresAt time.T
 }
 
 const getAuthSessionByHash = `-- name: GetAuthSessionByHash :one
-SELECT s.id, s.user_id, s.token_hash, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, u.id, u.phone_e164, u.photo_key, u.locale, u.is_platform_owner, u.created_at, u.last_login_at
+SELECT s.id, s.user_id, s.token_hash, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, u.id, u.photo_key, u.locale, u.is_platform_owner, u.created_at, u.last_login_at, u.phone_e164, u.email, u.email_verified_at
 FROM auth_sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = ? AND s.expires_at > ?
@@ -128,18 +128,20 @@ func (q *Queries) GetAuthSessionByHash(ctx context.Context, arg GetAuthSessionBy
 		&i.AuthSession.ExpiresAt,
 		&i.AuthSession.UserAgent,
 		&i.User.ID,
-		&i.User.PhoneE164,
 		&i.User.PhotoKey,
 		&i.User.Locale,
 		&i.User.IsPlatformOwner,
 		&i.User.CreatedAt,
 		&i.User.LastLoginAt,
+		&i.User.PhoneE164,
+		&i.User.Email,
+		&i.User.EmailVerifiedAt,
 	)
 	return i, err
 }
 
 const getLoginTokenByHashForUpdate = `-- name: GetLoginTokenByHashForUpdate :one
-SELECT id, user_id, gym_id, code_hash, purpose, expires_at, used_at, revoked_at, created_at FROM login_tokens WHERE code_hash = ? FOR UPDATE
+SELECT id, user_id, gym_id, code_hash, expires_at, used_at, revoked_at, created_at, purpose FROM login_tokens WHERE code_hash = ? FOR UPDATE
 `
 
 func (q *Queries) GetLoginTokenByHashForUpdate(ctx context.Context, codeHash []byte) (LoginToken, error) {
@@ -150,11 +152,11 @@ func (q *Queries) GetLoginTokenByHashForUpdate(ctx context.Context, codeHash []b
 		&i.UserID,
 		&i.GymID,
 		&i.CodeHash,
-		&i.Purpose,
 		&i.ExpiresAt,
 		&i.UsedAt,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.Purpose,
 	)
 	return i, err
 }
@@ -175,17 +177,19 @@ func (q *Queries) MarkLoginTokenUsed(ctx context.Context, arg MarkLoginTokenUsed
 
 const revokeUnusedInvites = `-- name: RevokeUnusedInvites :exec
 UPDATE login_tokens SET revoked_at = ?
-WHERE user_id = ? AND purpose = 'invite' AND used_at IS NULL AND revoked_at IS NULL
+WHERE user_id = ? AND gym_id = ? AND purpose = 'invite' AND used_at IS NULL AND revoked_at IS NULL
 `
 
 type RevokeUnusedInvitesParams struct {
 	Now    sql.NullTime
 	UserID uint64
+	GymID  sql.NullInt64
 }
 
-// "Reenviar link": older unused invite links of the user stop working.
+// "Reenviar link": older unused invite links of the user from the same gym stop working (another gym's invite
+// to the same person stays valid).
 func (q *Queries) RevokeUnusedInvites(ctx context.Context, arg RevokeUnusedInvitesParams) error {
-	_, err := q.db.ExecContext(ctx, revokeUnusedInvites, arg.Now, arg.UserID)
+	_, err := q.db.ExecContext(ctx, revokeUnusedInvites, arg.Now, arg.UserID, arg.GymID)
 	return err
 }
 

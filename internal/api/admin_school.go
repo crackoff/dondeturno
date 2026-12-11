@@ -77,8 +77,12 @@ func (s *Server) schoolTolerant(ctx context.Context, gymID uint64, tolerant bool
 	}
 	out := School{Gym: s.GymDTO(g, st.Paid), Logo: logo}
 	if s.Config.PaddleCheckout() {
-		// The user has no email address yet (phone sign-in); Paddle asks for it in the checkout.
-		out.Checkout = &SchoolCheckout{CustomData: s.billing().CheckoutData(g.ID, auth.MustUser(ctx).ID)}
+		u := auth.MustUser(ctx)
+		out.Checkout = &SchoolCheckout{CustomData: s.billing().CheckoutData(g.ID, u.ID)}
+		// A verified email (Google or email-link sign-in) prefills the checkout; otherwise Paddle asks for it.
+		if u.Email.Valid && u.EmailVerifiedAt.Valid {
+			out.Checkout.Email = &u.Email.String
+		}
 	}
 	return out, nil
 }

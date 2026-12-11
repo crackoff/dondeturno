@@ -76,3 +76,28 @@ export function gymStatusKind(g: { status: 'active' | 'suspended'; admins: { fir
   if (g.admins.length > 0 && g.admins.every((a) => a.first_login_at === null)) return 'pending'
   return 'active'
 }
+
+/** A self-registered gym is marked "New" for its first 3 days. */
+export const NEW_GYM_MS = 3 * 24 * 60 * 60_000
+
+export function isNewSelfGym(g: { origin: 'platform' | 'self'; created_at: string }, now: number = Date.now()): boolean {
+  return g.origin === 'self' && now - Date.parse(g.created_at) < NEW_GYM_MS
+}
+
+/** "10 Dec" in the gym's time zone (origin line of the gyms table). */
+export function shortDay(iso: string, tz: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short' }).format(new Date(iso))
+  } catch {
+    return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(iso))
+  }
+}
+
+export type GymFilter = 'all' | 'self' | 'paid' | 'lapsed'
+
+export function matchesGymFilter(g: { origin: 'platform' | 'self'; logo?: { state: string } }, f: GymFilter): boolean {
+  if (f === 'self') return g.origin === 'self'
+  if (f === 'paid') return g.logo?.state === 'active'
+  if (f === 'lapsed') return g.logo?.state === 'lapsed'
+  return true
+}

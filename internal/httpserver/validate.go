@@ -46,7 +46,7 @@ func Validator(spec *openapi3.T, log *slog.Logger) (Middleware, error) {
 			}
 			in := &openapi3filter.RequestValidationInput{Request: r, PathParams: params, Route: route, Options: opts}
 			if err := openapi3filter.ValidateRequest(context.WithoutCancel(r.Context()), in); err != nil {
-				apperr.Write(w, r, validationError(err), log)
+				apperr.Write(w, r, validationError(err, phoneCountries(route.Operation)), log)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -54,9 +54,23 @@ func Validator(spec *openapi3.T, log *slog.Logger) (Middleware, error) {
 	}, nil
 }
 
-// validationError maps kin-openapi errors to API errors. A bad country in a phone pair answers
-// phone_country_not_supported (agreed contract); everything else validation_failed.
-func validationError(err error) *apperr.Error {
+// phoneCountries tells whether a bad `country` of the operation answers phone_country_not_supported: every
+// operation except school registration, whose country is the school's (UY or AR), not a phone's.
+func phoneCountries(op *openapi3.Operation) bool {
+	if op == nil {
+		return true
+	}
+	for _, tag := range op.Tags {
+		if tag == "signup" {
+			return false
+		}
+	}
+	return true
+}
+
+// validationError maps kin-openapi errors to API errors. A bad country answers phone_country_not_supported
+// (agreed contract) when phoneCountry is set; everything else validation_failed.
+func validationError(err error, phoneCountry bool) *apperr.Error {
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {
 		return apperr.New(http.StatusRequestEntityTooLarge, "payload_too_large", "request body too large")
@@ -66,7 +80,7 @@ func validationError(err error) *apperr.Error {
 	if errors.As(err, &se) {
 		ptr := se.JSONPointer()
 		field = strings.Join(ptr, ".")
-		if len(ptr) > 0 && ptr[len(ptr)-1] == "country" && se.SchemaField == "enum" {
+		if phoneCountry && len(ptr) > 0 && ptr[len(ptr)-1] == "country" && se.SchemaField == "enum" {
 			return apperr.BadRequest("phone_country_not_supported", "country not supported")
 		}
 	}

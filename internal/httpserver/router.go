@@ -23,6 +23,7 @@ const APIBase = "/api/v1"
 // Handler builds the public handler.
 //
 //	/api/v1/*               RequestInfo → CSRF → LimitBody → Session → Authorize → Validator → generated routes
+//	                        (+ the OAuth redirect handlers, GET /api/v1/auth/oauth/{provider}/start|callback)
 //	POST /webhooks/paddle   Paddle notifications (signature-checked, no session or CSRF)
 //	/*                      embedded SPA
 //
@@ -54,6 +55,9 @@ func Handler(cfg config.Config, log *slog.Logger, authSvc *auth.Service, srv *ap
 			writeErr(w, r, apperr.BadRequest("bad_request", err.Error()))
 		},
 	})
+	// OAuth sign-in (§5.3) is a browser redirect flow, not JSON: plain handlers outside the OpenAPI spec.
+	apiMux.Handle("GET "+APIBase+"/auth/oauth/{provider}/start", authSvc.OAuthStart(APIBase, log))
+	apiMux.Handle("GET "+APIBase+"/auth/oauth/{provider}/callback", authSvc.OAuthCallback(APIBase, log))
 	apiMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, r, apperr.ErrNotFound) })
 
 	apiHandler := Chain(apiMux,

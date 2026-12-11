@@ -18,7 +18,7 @@ func (s *Server) platform() *platform.Service {
 func (s *Server) platformGymDTO(g platform.Gym, logo billing.LogoState) PlatformGym {
 	admins := make([]PlatformGymAdmin, 0, len(g.Admins))
 	for _, a := range g.Admins {
-		admins = append(admins, PlatformGymAdmin{MembershipId: int64(a.MembershipID), FullName: a.FullName, Phone: a.Phone, FirstLoginAt: TimePtr(a.FirstLoginAt)})
+		admins = append(admins, PlatformGymAdmin{MembershipId: int64(a.MembershipID), FullName: a.FullName, Phone: NonEmpty(a.Phone), Email: NonEmpty(a.Email), FirstLoginAt: TimePtr(a.FirstLoginAt)})
 	}
 	return PlatformGym{
 		Id:            int64(g.Gym.ID),
@@ -28,6 +28,7 @@ func (s *Server) platformGymDTO(g platform.Gym, logo billing.LogoState) Platform
 		Country:       Country(g.Gym.Country),
 		Timezone:      g.Gym.Timezone,
 		Status:        GymStatus(g.Gym.Status),
+		Origin:        GymOrigin(g.Gym.Origin),
 		LogoUrl:       s.GymDTO(g.Gym, logo.Paid).LogoUrl,
 		Logo:          platformLogoDTO(logo),
 		CreatedAt:     g.Gym.CreatedAt,

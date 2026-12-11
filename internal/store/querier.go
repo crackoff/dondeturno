@@ -6,6 +6,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -13,13 +14,20 @@ type Querier interface {
 	CancelBookingRow(ctx context.Context, arg CancelBookingRowParams) error
 	CancelSessionBookings(ctx context.Context, arg CancelSessionBookingsParams) (int64, error)
 	CancelSessionRow(ctx context.Context, arg CancelSessionRowParams) error
+	ClaimDueEmail(ctx context.Context, arg ClaimDueEmailParams) ([]EmailOutbox, error)
 	ClaimDueSMS(ctx context.Context, arg ClaimDueSMSParams) ([]SmsOutbox, error)
 	CountActivitySessions(ctx context.Context, arg CountActivitySessionsParams) (int64, error)
 	CountBooked(ctx context.Context, arg CountBookedParams) (int64, error)
 	CountBookedBySessions(ctx context.Context, arg CountBookedBySessionsParams) ([]CountBookedBySessionsRow, error)
 	// Classes still to come (a time zone change would move them off their local time).
 	CountGymFutureSessions(ctx context.Context, arg CountGymFutureSessionsParams) (int64, error)
+	// Schools a user registered (at most 3 per user).
+	CountGymsCreatedBy(ctx context.Context, createdBy sql.NullInt64) (int64, error)
 	CountMembershipsForUser(ctx context.Context, userID uint64) (int64, error)
+	// Messages queued or sent to an address since a time (failed ones never reached it). Daily cap.
+	CountRecentEmailForAddress(ctx context.Context, arg CountRecentEmailForAddressParams) (int64, error)
+	// Invite SMS a gym queued or sent since a time (failed ones excluded). Daily cap per school.
+	CountRecentInvitesForGym(ctx context.Context, arg CountRecentInvitesForGymParams) (int64, error)
 	// Messages queued or sent to a phone since a time (failed ones never reached it). Daily cap.
 	CountRecentSMSForPhone(ctx context.Context, arg CountRecentSMSForPhoneParams) (int64, error)
 	// Messages delivered to a phone since a time. Daily cap, checked again right before sending.
@@ -31,10 +39,13 @@ type Querier interface {
 	CreateActivity(ctx context.Context, arg CreateActivityParams) (int64, error)
 	CreateAuthSession(ctx context.Context, arg CreateAuthSessionParams) (int64, error)
 	CreateGym(ctx context.Context, arg CreateGymParams) (int64, error)
+	CreateIdentity(ctx context.Context, arg CreateIdentityParams) (int64, error)
 	CreateLoginToken(ctx context.Context, arg CreateLoginTokenParams) (int64, error)
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (int64, error)
 	CreateOneTimeSession(ctx context.Context, arg CreateOneTimeSessionParams) (int64, error)
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) (int64, error)
+	// A school registered by its own admin (origin 'self').
+	CreateSelfGym(ctx context.Context, arg CreateSelfGymParams) (int64, error)
 	CreateTemplate(ctx context.Context, arg CreateTemplateParams) (int64, error)
 	DeleteActivity(ctx context.Context, arg DeleteActivityParams) error
 	DeleteAuthSessionByHash(ctx context.Context, tokenHash []byte) error
@@ -48,6 +59,9 @@ type Querier interface {
 	DeleteTemplate(ctx context.Context, arg DeleteTemplateParams) error
 	DetachSession(ctx context.Context, arg DetachSessionParams) error
 	DetachTemplateSessions(ctx context.Context, arg DetachTemplateSessionsParams) error
+	// Email outbox (internal/email), built like sms_outbox.
+	EnqueueEmail(ctx context.Context, arg EnqueueEmailParams) (int64, error)
+	// gym_id: the gym that sends an invite (NULL for sign-in links).
 	EnqueueSMS(ctx context.Context, arg EnqueueSMSParams) (int64, error)
 	// First booked class of the user (any gym) overlapping [starts_at, ends_at), other than exclude_id.
 	FindUserOverlap(ctx context.Context, arg FindUserOverlapParams) (FindUserOverlapRow, error)
@@ -58,11 +72,14 @@ type Querier interface {
 	GetAuthSessionByHash(ctx context.Context, arg GetAuthSessionByHashParams) (GetAuthSessionByHashRow, error)
 	// One session in the calendar shape (after booking / cancelling).
 	GetCalendarSession(ctx context.Context, arg GetCalendarSessionParams) (GetCalendarSessionRow, error)
+	GetEmail(ctx context.Context, id uint64) (EmailOutbox, error)
 	GetGymByID(ctx context.Context, id uint64) (Gym, error)
 	GetGymBySlug(ctx context.Context, slug string) (Gym, error)
 	GetGymStatusShared(ctx context.Context, id uint64) (GymsStatus, error)
 	// Paid school logo: Paddle subscriptions and processed webhook events (internal/billing).
 	GetGymSubscriptionByPaddleID(ctx context.Context, paddleSubscriptionID string) (GymSubscription, error)
+	// OAuth sign-in identities (internal/auth): one row per (provider, provider subject id).
+	GetIdentity(ctx context.Context, arg GetIdentityParams) (UserIdentity, error)
 	GetLoginTokenByHashForUpdate(ctx context.Context, codeHash []byte) (LoginToken, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (Membership, error)
 	GetMembershipByGymUserRole(ctx context.Context, arg GetMembershipByGymUserRoleParams) (Membership, error)
@@ -77,15 +94,25 @@ type Querier interface {
 	GetSessionForUpdate(ctx context.Context, arg GetSessionForUpdateParams) (Session, error)
 	GetTemplate(ctx context.Context, arg GetTemplateParams) (SessionTemplate, error)
 	GetTemplateForUpdate(ctx context.Context, arg GetTemplateForUpdateParams) (SessionTemplate, error)
+	GetUserByEmail(ctx context.Context, email interface{}) (User, error)
 	GetUserByID(ctx context.Context, id uint64) (User, error)
-	GetUserByPhone(ctx context.Context, phoneE164 string) (User, error)
+	GetUserByPhone(ctx context.Context, phoneE164 interface{}) (User, error)
+	// The person's name from their latest provider sign-in (no rows if none): the owner's name on a new school.
+	GetUserIdentityName(ctx context.Context, userID uint64) (sql.NullString, error)
+	GymSlugExists(ctx context.Context, slug string) (bool, error)
+	// Which of the candidate slugs are used (registration suggestions).
+	GymSlugsTaken(ctx context.Context, slugs []string) ([]string, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
 	InsertBooking(ctx context.Context, arg InsertBookingParams) (int64, error)
+	// School self-registration (internal/signup).
+	InsertLegalAcceptance(ctx context.Context, arg InsertLegalAcceptanceParams) (int64, error)
 	// Concrete sessions (classes).
 	// Idempotent template expansion: an existing (template_id, occurrence_date) is left alone.
 	InsertOccurrence(ctx context.Context, arg InsertOccurrenceParams) (int64, error)
 	// 0 rows: the event was already processed (Paddle retries and may deliver twice).
 	InsertPaddleEvent(ctx context.Context, arg InsertPaddleEventParams) (int64, error)
+	// Bumps attempts and hides the row until the lease ends (crash safety).
+	LeaseEmail(ctx context.Context, arg LeaseEmailParams) error
 	// Bumps attempts and hides the row until the lease ends (crash safety).
 	LeaseSMS(ctx context.Context, arg LeaseSMSParams) error
 	// Activity types (admin "Actividades").
@@ -97,12 +124,14 @@ type Querier interface {
 	ListBookedUsersForSessions(ctx context.Context, arg ListBookedUsersForSessionsParams) ([]uint64, error)
 	// Scheduled sessions of all the gym's schedules, starting in [from, to).
 	ListCalendarSessions(ctx context.Context, arg ListCalendarSessionsParams) ([]ListCalendarSessionsRow, error)
+	ListEmailForAddress(ctx context.Context, toEmail string) ([]EmailOutbox, error)
 	// Templates of active gyms with what expansion needs.
 	ListExpansionTemplates(ctx context.Context) ([]ListExpansionTemplatesRow, error)
 	ListGymActivities(ctx context.Context, gymID uint64) ([]Activity, error)
 	ListGymSubscriptions(ctx context.Context, gymID uint64) ([]GymSubscription, error)
 	// Subscriptions of every gym the user belongs to (for the logos in GET /me).
 	ListGymSubscriptionsForUser(ctx context.Context, userID uint64) ([]GymSubscription, error)
+	ListLegalAcceptancesForUser(ctx context.Context, userID uint64) ([]LegalAcceptance, error)
 	ListMembershipsForUser(ctx context.Context, userID uint64) ([]ListMembershipsForUserRow, error)
 	ListMyBookings(ctx context.Context, arg ListMyBookingsParams) ([]ListMyBookingsRow, error)
 	ListMyUpcomingBookings(ctx context.Context, arg ListMyUpcomingBookingsParams) ([]ListMyUpcomingBookingsRow, error)
@@ -124,8 +153,13 @@ type Querier interface {
 	// All roles of one user in one gym (admin first).
 	ListUserGymMemberships(ctx context.Context, arg ListUserGymMembershipsParams) ([]Membership, error)
 	ListWeekSessions(ctx context.Context, arg ListWeekSessionsParams) ([]Session, error)
+	// Serializes a school's invites: EnqueueInvite counts and inserts under this lock (sms.LockGymInvites).
+	LockGymForInvites(ctx context.Context, id uint64) (uint64, error)
 	// Serializes bookings per person (all gyms), see §7.
 	LockUser(ctx context.Context, id uint64) (uint64, error)
+	MarkEmailFailed(ctx context.Context, arg MarkEmailFailedParams) error
+	MarkEmailRetry(ctx context.Context, arg MarkEmailRetryParams) error
+	MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) error
 	MarkLoginTokenUsed(ctx context.Context, arg MarkLoginTokenUsedParams) error
 	MarkMembershipFirstLogin(ctx context.Context, arg MarkMembershipFirstLoginParams) error
 	MarkSMSFailed(ctx context.Context, arg MarkSMSFailedParams) error
@@ -133,11 +167,16 @@ type Querier interface {
 	MarkSMSSent(ctx context.Context, arg MarkSMSSentParams) error
 	MarkUserMembershipsFirstLogin(ctx context.Context, arg MarkUserMembershipsFirstLoginParams) error
 	MoveSessionBookings(ctx context.Context, arg MoveSessionBookingsParams) error
+	// Sent emails older than sent_before, failed ones created before failed_before.
+	OpsDeleteOldEmail(ctx context.Context, arg OpsDeleteOldEmailParams) (int64, error)
 	// Sent SMS older than sent_before, failed ones created before failed_before.
 	OpsDeleteOldSMS(ctx context.Context, arg OpsDeleteOldSMSParams) (int64, error)
 	// Operations: cleanup job (internal/jobs/cleanup.go).
 	// Expired links, and used or revoked ones older than done_before.
 	OpsDeleteStaleLoginTokens(ctx context.Context, arg OpsDeleteStaleLoginTokensParams) (int64, error)
+	// Users made by an email-link request whose link was never opened: no phone, unverified email, no live link
+	// (runs after the stale tokens are deleted), nothing attached.
+	OpsDeleteUnusedEmailUsers(ctx context.Context, before time.Time) (int64, error)
 	PaddleEventSeen(ctx context.Context, eventID string) (int64, error)
 	// Hold with "cancel future bookings": booked sessions of this membership that have not started.
 	PeopleCancelFutureBookings(ctx context.Context, arg PeopleCancelFutureBookingsParams) (int64, error)
@@ -162,7 +201,8 @@ type Querier interface {
 	// Platform owner: all gyms (internal/platform).
 	PlatformListGyms(ctx context.Context) ([]PlatformListGymsRow, error)
 	PlatformUpdateGym(ctx context.Context, arg PlatformUpdateGymParams) error
-	// "Reenviar link": older unused invite links of the user stop working.
+	// "Reenviar link": older unused invite links of the user from the same gym stop working (another gym's invite
+	// to the same person stays valid).
 	RevokeUnusedInvites(ctx context.Context, arg RevokeUnusedInvitesParams) error
 	SetGymLogoKey(ctx context.Context, arg SetGymLogoKeyParams) error
 	SetGymStatus(ctx context.Context, arg SetGymStatusParams) error
@@ -170,6 +210,10 @@ type Querier interface {
 	SetMembershipInvited(ctx context.Context, arg SetMembershipInvitedParams) error
 	SetMembershipStatus(ctx context.Context, arg SetMembershipStatusParams) error
 	SetTemplateExpandedUntil(ctx context.Context, arg SetTemplateExpandedUntilParams) error
+	// A phone user who signs in with Google gets the verified address, unless another user already has it.
+	SetUserEmailIfEmpty(ctx context.Context, arg SetUserEmailIfEmptyParams) error
+	// Opening an email link or a verified Google account proves the address.
+	SetUserEmailVerified(ctx context.Context, arg SetUserEmailVerifiedParams) error
 	SetUserLastLogin(ctx context.Context, arg SetUserLastLoginParams) error
 	SetUserLocale(ctx context.Context, arg SetUserLocaleParams) error
 	SetUserPhotoKey(ctx context.Context, arg SetUserPhotoKeyParams) error
@@ -182,6 +226,8 @@ type Querier interface {
 	StaffLockAdmins(ctx context.Context, gymID uint64) ([]uint64, error)
 	StaffSetRole(ctx context.Context, arg StaffSetRoleParams) error
 	TouchAuthSession(ctx context.Context, arg TouchAuthSessionParams) error
+	// Keeps the provider's email and name current on every sign-in.
+	TouchIdentity(ctx context.Context, arg TouchIdentityParams) error
 	UpdateActivity(ctx context.Context, arg UpdateActivityParams) error
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) error
 	UpdateSessionRow(ctx context.Context, arg UpdateSessionRowParams) error
@@ -190,8 +236,10 @@ type Querier interface {
 	// (paddle_updated_at) never overwrites a newer one. paddle_updated_at is assigned last: MariaDB evaluates the
 	// assignments left to right, so the conditions above still compare with the stored value.
 	UpsertGymSubscription(ctx context.Context, arg UpsertGymSubscriptionParams) error
+	// Returns the id of the new or existing user with this email (lowercase).
+	UpsertUserByEmail(ctx context.Context, email interface{}) (int64, error)
 	// Returns the id of the new or existing user with this phone.
-	UpsertUserByPhone(ctx context.Context, phoneE164 string) (int64, error)
+	UpsertUserByPhone(ctx context.Context, phoneE164 interface{}) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

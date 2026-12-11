@@ -22,11 +22,21 @@ type Config struct {
 
 	DBDSN string
 
-	SMSProvider         string // "console" (default outside production) or "twilio"
-	TwilioAccountSID    string
-	TwilioAuthToken     string
-	TwilioFrom          string // phone number, or Messaging Service SID starting with "MG"
-	TwilioAPIBase       string // override for tests, default https://api.twilio.com
+	SMSProvider      string // "console" (default outside production) or "twilio"
+	TwilioAccountSID string
+	TwilioAuthToken  string
+	TwilioFrom       string // phone number, or Messaging Service SID starting with "MG"
+	TwilioAPIBase    string // override for tests, default https://api.twilio.com
+	// School staff sign-in and registration (§5.3).
+	GoogleClientID     string // OAuth client of the Google sign-in; Google is offered only when set
+	GoogleClientSecret string
+	ResendAPIKey       string // email through Resend; unset outside production → emails are logged
+	ResendAPIBase      string // override for tests, default https://api.resend.com
+	EmailFrom          string // e.g. "DondeTurno <no-responder@dondeturno.app>"
+	TurnstileSiteKey   string // Cloudflare Turnstile; the check is skipped when unset (development only)
+	TurnstileSecret    string
+	TurnstileVerifyURL string // override for tests
+
 	R2AccountID         string
 	R2AccessKeyID       string
 	R2SecretAccessKey   string
@@ -56,6 +66,12 @@ func (c Config) PaddleCheckout() bool {
 
 // Production reports whether DT_ENV=production.
 func (c Config) Production() bool { return c.Env == "production" }
+
+// GoogleEnabled reports whether Google sign-in is configured.
+func (c Config) GoogleEnabled() bool { return c.GoogleClientID != "" && c.GoogleClientSecret != "" }
+
+// TurnstileEnabled reports whether the Cloudflare Turnstile check runs (registration and email-link requests).
+func (c Config) TurnstileEnabled() bool { return c.TurnstileSiteKey != "" && c.TurnstileSecret != "" }
 
 // TLSEnabled reports whether the main listener serves HTTPS.
 func (c Config) TLSEnabled() bool { return c.TLSCert != "" && c.TLSKey != "" }
@@ -89,24 +105,32 @@ func Load(get func(string) string) (Config, error) {
 		return d
 	}
 	c := Config{
-		Env:               def("DT_ENV", "development"),
-		Listen:            def("DT_LISTEN", ":8080"),
-		HealthListen:      def("DT_HEALTH_LISTEN", "127.0.0.1:8081"),
-		TLSCert:           get("DT_TLS_CERT"),
-		TLSKey:            get("DT_TLS_KEY"),
-		TLSClientCA:       get("DT_TLS_CLIENT_CA"),
-		DBDSN:             get("DT_DB_DSN"),
-		TwilioAccountSID:  get("DT_TWILIO_ACCOUNT_SID"),
-		TwilioAuthToken:   get("DT_TWILIO_AUTH_TOKEN"),
-		TwilioFrom:        get("DT_TWILIO_FROM"),
-		TwilioAPIBase:     def("DT_TWILIO_API_BASE", "https://api.twilio.com"),
-		R2AccountID:       get("DT_R2_ACCOUNT_ID"),
-		R2AccessKeyID:     get("DT_R2_ACCESS_KEY_ID"),
-		R2SecretAccessKey: get("DT_R2_SECRET_ACCESS_KEY"),
-		R2MediaBucket:     get("DT_R2_MEDIA_BUCKET"),
-		R2BackupBucket:    get("DT_R2_BACKUP_BUCKET"),
-		LogLevel:          def("DT_LOG_LEVEL", "info"),
-		DisableJobs:       get("DT_DISABLE_JOBS") == "1" || get("DT_DISABLE_JOBS") == "true",
+		Env:                def("DT_ENV", "development"),
+		Listen:             def("DT_LISTEN", ":8080"),
+		HealthListen:       def("DT_HEALTH_LISTEN", "127.0.0.1:8081"),
+		TLSCert:            get("DT_TLS_CERT"),
+		TLSKey:             get("DT_TLS_KEY"),
+		TLSClientCA:        get("DT_TLS_CLIENT_CA"),
+		DBDSN:              get("DT_DB_DSN"),
+		TwilioAccountSID:   get("DT_TWILIO_ACCOUNT_SID"),
+		TwilioAuthToken:    get("DT_TWILIO_AUTH_TOKEN"),
+		TwilioFrom:         get("DT_TWILIO_FROM"),
+		TwilioAPIBase:      def("DT_TWILIO_API_BASE", "https://api.twilio.com"),
+		GoogleClientID:     strings.TrimSpace(get("DT_GOOGLE_CLIENT_ID")),
+		GoogleClientSecret: strings.TrimSpace(get("DT_GOOGLE_CLIENT_SECRET")),
+		ResendAPIKey:       strings.TrimSpace(get("DT_RESEND_API_KEY")),
+		ResendAPIBase:      def("DT_RESEND_API_BASE", "https://api.resend.com"),
+		EmailFrom:          def("DT_EMAIL_FROM", "DondeTurno <no-responder@dondeturno.app>"),
+		TurnstileSiteKey:   strings.TrimSpace(get("DT_TURNSTILE_SITE_KEY")),
+		TurnstileSecret:    strings.TrimSpace(get("DT_TURNSTILE_SECRET")),
+		TurnstileVerifyURL: def("DT_TURNSTILE_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify"),
+		R2AccountID:        get("DT_R2_ACCOUNT_ID"),
+		R2AccessKeyID:      get("DT_R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:  get("DT_R2_SECRET_ACCESS_KEY"),
+		R2MediaBucket:      get("DT_R2_MEDIA_BUCKET"),
+		R2BackupBucket:     get("DT_R2_BACKUP_BUCKET"),
+		LogLevel:           def("DT_LOG_LEVEL", "info"),
+		DisableJobs:        get("DT_DISABLE_JOBS") == "1" || get("DT_DISABLE_JOBS") == "true",
 
 		PaddleEnv:           def("DT_PADDLE_ENV", "sandbox"),
 		PaddleClientToken:   strings.TrimSpace(get("DT_PADDLE_CLIENT_TOKEN")),
@@ -155,6 +179,20 @@ func Load(get func(string) string) (Config, error) {
 		}
 	default:
 		errs = append(errs, fmt.Errorf("DT_SMS_PROVIDER must be console or twilio, got %q", c.SMSProvider))
+	}
+	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
+		errs = append(errs, errors.New("DT_GOOGLE_CLIENT_ID and DT_GOOGLE_CLIENT_SECRET must be set together"))
+	}
+	if (c.TurnstileSiteKey == "") != (c.TurnstileSecret == "") {
+		errs = append(errs, errors.New("DT_TURNSTILE_SITE_KEY and DT_TURNSTILE_SECRET must be set together"))
+	}
+	if c.Production() {
+		if c.ResendAPIKey == "" {
+			errs = append(errs, errors.New("production needs DT_RESEND_API_KEY (school sign-in emails)"))
+		}
+		if !c.TurnstileEnabled() {
+			errs = append(errs, errors.New("production needs DT_TURNSTILE_SITE_KEY and DT_TURNSTILE_SECRET"))
+		}
 	}
 	switch c.PaddleEnv {
 	case "sandbox", "production":

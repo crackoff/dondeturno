@@ -74,7 +74,7 @@ func TestCreateGymWithFirstAdmin(t *testing.T) {
 	var g api.PlatformGym
 	env.Do("POST", "/api/v1/platform/gyms", body, tok).Expect(t, 201).JSON(t, &g)
 	if g.Slug != slug || g.Name != "Danza Norte" || g.Color != "#F76B15" || g.Status != "active" || g.StudentCount != 0 ||
-		len(g.Admins) != 1 || g.Admins[0].Phone != e164 || g.Admins[0].FullName != "" || g.Admins[0].FirstLoginAt != nil {
+		len(g.Admins) != 1 || g.Admins[0].Phone == nil || *g.Admins[0].Phone != e164 || g.Admins[0].Email != nil || g.Origin != "platform" || g.Admins[0].FullName != "" || g.Admins[0].FirstLoginAt != nil {
 		t.Fatalf("created %+v", g)
 	}
 	msgs, err := store.New(env.DB).ListSMSForPhone(context.Background(), e164)

@@ -2,7 +2,8 @@
 import { useState, type ReactElement } from 'react'
 import { adminT as t } from '@/i18n/admin'
 import { cx } from '@/lib/cx'
-import { formatPhone, isCountryCode, type CountryCode } from '@/lib/phone'
+import { isCountryCode, type CountryCode } from '@/lib/phone'
+import { contactLine } from '@/lib/session'
 import { Avatar, Button, EmptyState, FieldHint, IconButton, IconEdit, IconPlus, Input, Label, PhoneInput, Segmented, StatusPill, Tag, toast } from '@/ui'
 import { AdminPageHeader } from '../AdminLayout'
 import { useCreateStaff, useDeleteStaff, useStaff, useUpdateStaff, type StaffMember, type StaffRole } from '../api'
@@ -83,7 +84,7 @@ export function StaffPage(): ReactElement {
                     <span className={cx('block truncate text-xs', access.warn ? 'text-wtx' : 'text-tx3')}>{access.text}</span>
                   </span>
                 </span>
-                <span className="whitespace-nowrap text-tx2 tabular-nums">{formatPhone(m.phone)}</span>
+                <span className="truncate whitespace-nowrap text-tx2 tabular-nums">{contactLine(m)}</span>
                 <span>
                   <StatusPill tone={m.role === 'admin' ? 'ok' : 'neutral'}>{roleText(m.role)}</StatusPill>
                 </span>
@@ -111,7 +112,7 @@ export function StaffPage(): ReactElement {
                   <span className="truncate text-[15px] font-semibold">{m.full_name}</span>
                   {m.is_me && <Tag className="shrink-0">{t('staff.me')}</Tag>}
                 </span>
-                <span className="mt-0.5 block truncate text-[13px] text-tx3 tabular-nums">{formatPhone(m.phone)}</span>
+                <span className="mt-0.5 block truncate text-[13px] text-tx3 tabular-nums">{contactLine(m)}</span>
               </span>
               <StatusPill tone={m.role === 'admin' ? 'ok' : 'neutral'}>{roleText(m.role)}</StatusPill>
             </button>
@@ -257,9 +258,9 @@ function StaffForm({ slug, tz, gymCountry, member, confirm, onClose }: StaffForm
         <FieldError id="sf-name-err">{nameErr && t('staffForm.err.name')}</FieldError>
       </div>
       <div>
-        <Label htmlFor="sf-phone">{t('staffForm.phone')}</Label>
+        <Label htmlFor="sf-phone">{member && !member.phone ? t('staffForm.email') : t('staffForm.phone')}</Label>
         {member ? (
-          <Input id="sf-phone" value={formatPhone(member.phone)} disabled className="tabular-nums" />
+          <Input id="sf-phone" value={contactLine(member)} disabled className="tabular-nums" />
         ) : (
           <>
             <PhoneInput
