@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Admin móvil — Escuela (logo sin pagar)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dt{--bg:#F5F7F9;--sf:#FFFFFF;--sf2:#EDF1F4;--tx:#0F1A24;--tx2:#44505C;--tx3:#5F6B79;--bd:#DFE5EA;--ac:#0A6E69;--acfg:#FFFFFF;--acs:#E1F2F0;--wbg:#FFF3E2;--wtx:#874A00;--wbd:#F3D5A8;--dng:#B42318;--glass:rgba(255,255,255,0.72);--glassbd:rgba(15,26,36,0.08);--glassac:rgba(10,110,105,0.12);color-scheme:light;font-family:Inter,system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+.dt.dark{--bg:#0B1117;--sf:#131B23;--sf2:#1B252F;--tx:#E7EDF2;--tx2:#B1BDC8;--tx3:#8A99A8;--bd:#27333E;--ac:#2BB5AC;--acfg:#04211F;--acs:#123331;--wbg:#2A1E0D;--wtx:#F3B76A;--wbd:#4A3415;--dng:#FF8A7A;--glass:rgba(30,41,52,0.62);--glassbd:rgba(255,255,255,0.10);--glassac:rgba(43,181,172,0.18);color-scheme:dark}
+.dt h1,.dt h2{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em}
+.dt button,.dt input,.dt select,.dt textarea{font-family:inherit}
+.dt a{text-decoration:none}
+.dt .facts{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.4;color:var(--tx2)}
+.dt .facts li{display:flex;gap:10px;align-items:flex-start}
+.dt .facts li::before{content:"";width:5px;height:5px;margin-top:7px;border-radius:3px;background:var(--tx3);flex-shrink:0}
+a{color:var(--ac)}a:hover{color:var(--tx)}
+</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; position: relative">
+
+  <header style="display: flex; align-items: center; gap: 4px; padding: 20px 20px 12px 8px">
+    <a href="AdminMobileSchedule.dc.html" aria-label="Volver" style="width: 44px; height: 44px; border-radius: 14px; color: var(--tx2); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+    </a>
+    <div style="flex: 1; min-width: 0">
+      <div style="font-size: 13px; font-weight: 500; color: var(--tx3)">Náutico Ribera · Admin</div>
+      <h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700">Escuela</h1>
+    </div>
+  </header>
+
+  <div style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 116px; display: flex; flex-direction: column; gap: 12px">
+
+    <a href="AdminMobileSchool.dc.html" aria-label="Editar datos de la escuela" style="display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 14px; background: var(--sf); border: 1px solid var(--bd); border-radius: 16px; color: var(--tx); flex-shrink: 0">
+      <sc-if value="{{noLogo}}" hint-placeholder-val="{{ true }}">
+        <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 13px; background: #0A6E69; color: #FFFFFF; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">NR</span>
+      </sc-if>
+      <sc-if value="{{isActive}}" hint-placeholder-val="{{ false }}">
+        <svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true" style="display: block; border-radius: 13px; flex-shrink: 0"><rect width="64" height="64" fill="#0E2A47"></rect><circle cx="46" cy="18" r="7" fill="#F5A524"></circle><path d="M30 11v30h19z" fill="#FFFFFF"></path><path d="M26 18 13 41h13z" fill="#9FD3E6"></path><path d="M12 45h40l-5 6H17z" fill="#FFFFFF"></path><path d="M0 55c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3v9H0z" fill="#1C7FB5"></path></svg>
+      </sc-if>
+      <span style="flex: 1; min-width: 0">
+        <span style="display: block; font-size: 15px; font-weight: 600">Náutico Ribera</span>
+        <span style="display: block; font-size: 13px; color: var(--tx3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">dondeturno.app/g/ribera</span>
+      </span>
+      <span style="font-size: 14px; font-weight: 600; color: var(--ac)">Editar</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--tx3); flex-shrink: 0"><path d="M9 6l6 6-6 6"></path></svg>
+    </a>
+
+    <section aria-label="Logo de la escuela" style="background: var(--sf); border: 1px solid var(--bd); border-radius: 16px; padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 12px; flex-shrink: 0">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <h2 style="margin: 0; flex: 1; font-size: 18px; font-weight: 600">Logo de la escuela</h2>
+        <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 10px; background: {{pillBg}}; color: {{pillFg}}; font-size: 12px; font-weight: 600; white-space: nowrap"><sc-if value="{{pillDot}}" hint-placeholder-val="{{ false }}"><span style="width: 6px; height: 6px; border-radius: 3px; background: currentColor"></span></sc-if>{{pill}}</span>
+      </div>
+
+      <sc-if value="{{isLocked}}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--sf2)">
+          <span aria-hidden="true" style="width: 48px; height: 48px; border-radius: 14px; background: #0A6E69; color: #FFFFFF; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">NR</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--tx3); flex-shrink: 0"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+          <span aria-hidden="true" style="width: 48px; height: 48px; box-sizing: border-box; border: 1.5px dashed var(--tx3); border-radius: 14px; color: var(--tx3); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"></path></svg></span>
+          <span style="flex: 1; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--tx2)">Tu logo en lugar de las iniciales.</span>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 6px">
+          <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px; line-height: 1.1; font-weight: 700">USD 79</span>
+          <span style="font-size: 14px; color: var(--tx2)">/ año</span>
+          <span style="flex: 1"></span>
+          <span style="font-size: 12px; color: var(--tx3)">Se renueva cada año</span>
+        </div>
+        <ul class="facts" aria-label="Antes de pagar">
+          <li><span><span style="font-weight: 600; color: var(--tx)">Es solo estético:</span> no agrega funciones.</span></li>
+          <li><span><span style="font-weight: 600; color: var(--tx)">No incluye soporte</span> y <span style="font-weight: 600; color: var(--tx)">no tiene reembolso.</span></span></li>
+          <li><span>Si no lo renovás, vuelven las iniciales. DondeTurno sigue gratis.</span></li>
+        </ul>
+        <button type="button" style="height: 52px; border: 0; border-radius: 14px; background: var(--ac); color: var(--acfg); font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer">Pagar USD 79 y subir mi logo
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8"></path><path d="M11 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-4"></path></svg></button>
+        <p style="margin: -4px 0 0; font-size: 12px; line-height: 1.45; color: var(--tx3)">Se abre el pago seguro de Paddle, que es quien vende y factura. Tomalo como una forma de apoyar el proyecto.</p>
+      </sc-if>
+
+      <sc-if value="{{isActive}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 14px; background: var(--sf2)">
+          <svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Logo de Náutico Ribera" style="display: block; border-radius: 19px; flex-shrink: 0"><rect width="64" height="64" fill="#0E2A47"></rect><circle cx="46" cy="18" r="7" fill="#F5A524"></circle><path d="M30 11v30h19z" fill="#FFFFFF"></path><path d="M26 18 13 41h13z" fill="#9FD3E6"></path><path d="M12 45h40l-5 6H17z" fill="#FFFFFF"></path><path d="M0 55c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3v9H0z" fill="#1C7FB5"></path></svg>
+          <div style="flex: 1; min-width: 0">
+            <div style="font-size: 15px; font-weight: 600">Tu logo está visible</div>
+            <div style="display: flex; gap: 8px; margin-top: 8px">
+              <button type="button" style="height: 40px; padding: 0 12px; border: 1px solid var(--bd); border-radius: 11px; background: var(--sf); color: var(--tx); font-size: 13px; font-weight: 600; cursor: pointer">Cambiar imagen</button>
+              <button type="button" style="height: 40px; padding: 0 8px; border: 0; border-radius: 11px; background: transparent; color: var(--tx2); font-size: 13px; font-weight: 600; cursor: pointer">Quitar</button>
+            </div>
+          </div>
+        </div>
+        <div style="border: 1px solid var(--bd); border-radius: 12px; overflow: hidden; font-size: 14px">
+          <div style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px">
+            <span style="flex: 1; color: var(--tx2)">Pago hasta</span>
+            <span style="font-weight: 600; font-variant-numeric: tabular-nums">10 dic 2027</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-top: 1px solid var(--bd)">
+            <span style="flex: 1; color: var(--tx2)">Renovación</span>
+            <span style="font-weight: 600">Automática · USD 79 / año</span>
+          </div>
+        </div>
+        <button type="button" style="height: 48px; border: 1px solid var(--bd); border-radius: 14px; background: var(--sf); color: var(--tx); font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer">Administrar pago
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8"></path><path d="M11 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-4"></path></svg></button>
+        <button type="button" style="height: 44px; margin-top: -4px; border: 0; border-radius: 14px; background: transparent; color: var(--dng); font-size: 14px; font-weight: 600; cursor: pointer">Cancelar renovación</button>
+        <ul class="facts">
+          <li><span>Si cancelás, el logo sigue visible hasta el 10 dic 2027. Después vuelven las iniciales.</span></li>
+          <li><span>Es solo estético: sin soporte incluido y sin reembolsos. El pago y la factura son de Paddle.</span></li>
+        </ul>
+      </sc-if>
+
+      <sc-if value="{{isLapsed}}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="padding: 12px 14px; border-radius: 14px; background: var(--wbg); border: 1px solid var(--wbd); color: var(--wtx); display: flex; gap: 10px; align-items: flex-start">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 7.5V12l3 2"></path></svg>
+          <div style="font-size: 13px; line-height: 1.45">
+            <div style="font-weight: 600; font-size: 14px; margin-bottom: 2px">El pago venció el 3 dic 2026</div>
+            Ocultamos tu logo: tus estudiantes ven otra vez las iniciales. Todo lo demás sigue funcionando, gratis como siempre.
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--sf2)">
+          <svg width="48" height="48" viewBox="0 0 64 64" role="img" aria-label="Logo oculto" style="display: block; border-radius: 14px; opacity: 0.4; filter: grayscale(1); flex-shrink: 0"><rect width="64" height="64" fill="#0E2A47"></rect><circle cx="46" cy="18" r="7" fill="#F5A524"></circle><path d="M30 11v30h19z" fill="#FFFFFF"></path><path d="M26 18 13 41h13z" fill="#9FD3E6"></path><path d="M12 45h40l-5 6H17z" fill="#FFFFFF"></path><path d="M0 55c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3v9H0z" fill="#1C7FB5"></path></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--tx3); flex-shrink: 0"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+          <span aria-hidden="true" style="width: 48px; height: 48px; border-radius: 14px; background: #0A6E69; color: #FFFFFF; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">NR</span>
+          <span style="flex: 1; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--tx2)">Ahora se ven las iniciales.</span>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 6px">
+          <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px; line-height: 1.1; font-weight: 700">USD 79</span>
+          <span style="font-size: 14px; color: var(--tx2)">/ año</span>
+        </div>
+        <button type="button" style="height: 52px; border: 0; border-radius: 14px; background: var(--ac); color: var(--acfg); font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer">Renovar y volver a mostrarlo
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8"></path><path d="M11 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-4"></path></svg></button>
+        <ul class="facts">
+          <li><span>Guardamos tu imagen: al renovar vuelve a mostrarse sola.</span></li>
+          <li><span>Es solo estético: sin soporte incluido y sin reembolsos. El pago y la factura son de Paddle.</span></li>
+        </ul>
+      </sc-if>
+    </section>
+
+    <p style="margin: 0 4px; font-size: 13px; line-height: 1.45; color: var(--tx3); flex-shrink: 0">Todo DondeTurno es gratis para siempre. El logo es lo único pago, y es opcional.</p>
+  </div>
+
+  <nav aria-label="Secciones" style="position: absolute; left: 24px; right: 24px; bottom: 22px; z-index: 5; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 6px; border-radius: 32px; background: var(--glass); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); border: 1px solid var(--glassbd); box-shadow: 0 12px 32px rgba(0,0,0,0.16), 0 2px 6px rgba(0,0,0,0.06)">
+    <a href="AdminMobileSchedule.dc.html" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>
+      Horarios
+    </a>
+    <a href="AdminActivities.dc.html" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5z"></path><path d="M3 13l9 5 9-5"></path></svg>
+      Actividades
+    </a>
+    <a href="AdminMobileStudents.dc.html" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"></path><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"></path></svg>
+      Estudiantes
+    </a>
+    <a aria-disabled="true" style="height: 54px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2); font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"></path><path d="M9 12l2 2 4-4"></path></svg>
+      Equipo
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"logo":{"editor":"enum","options":["locked","active","lapsed"],"default":"locked"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const logo = this.props.logo ?? 'locked';
+    const pills = {
+      locked: ['Opcional', 'var(--sf2)', 'var(--tx2)', false],
+      active: ['Activo', 'var(--acs)', 'var(--ac)', true],
+      lapsed: ['Vencido', 'var(--wbg)', 'var(--wtx)', true]
+    };
+    const p = pills[logo] || pills.locked;
+    return {
+      rootCls: 'dt' + (dark ? ' dark' : ''),
+      isLocked: logo === 'locked', isActive: logo === 'active', isLapsed: logo === 'lapsed', noLogo: logo !== 'active',
+      pill: p[0], pillBg: p[1], pillFg: p[2], pillDot: p[3]
+    };
+  }
+}
+</script>
+</body>
+</html>

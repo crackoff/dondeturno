@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Legal — Términos y Privacidad (diseño)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.dt{--bg:#F5F7F9;--sf:#FFFFFF;--sf2:#EDF1F4;--tx:#0F1A24;--tx2:#44505C;--tx3:#5F6B79;--bd:#DFE5EA;--ac:#0A6E69;--acfg:#FFFFFF;--acs:#E1F2F0;--wbg:#FFF3E2;--wtx:#874A00;--wbd:#F3D5A8;--dng:#B42318;color-scheme:light;font-family:Inter,system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+.dt.dark{--bg:#0B1117;--sf:#131B23;--sf2:#1B252F;--tx:#E7EDF2;--tx2:#B1BDC8;--tx3:#8A99A8;--bd:#27333E;--ac:#2BB5AC;--acfg:#04211F;--acs:#123331;--wbg:#2A1E0D;--wtx:#F3B76A;--wbd:#4A3415;--dng:#FF8A7A;color-scheme:dark}
+.dt h1,.dt h2,.dt h3{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em}
+.dt button{font-family:inherit;cursor:pointer}
+.dt a{text-decoration:none}
+.dt .prose p{margin:12px 0 0;font-size:16px;line-height:1.65;color:var(--tx2)}
+.dt .prose ul{margin:12px 0 0;padding:0 0 0 22px;font-size:16px;line-height:1.65;color:var(--tx2)}
+.dt .prose li{margin-top:4px}
+.dt .toc a{display:flex;gap:10px;min-height:36px;align-items:center;font-size:14px;line-height:1.3;color:var(--tx2)}
+.dt .toc a:hover{color:var(--ac)}
+a{color:var(--ac)}a:hover{color:var(--tx)}
+</style>
+</helmet>
+<div class="{{rootCls}}" lang="{{lang}}" style="{{rootStyle}}">
+
+  <header style="background: var(--sf); border-bottom: 1px solid var(--bd)">
+    <div style="{{barStyle}}">
+      <a href="Public.dc.html" aria-label="DondeTurno" style="min-height: 44px; display: flex; align-items: center; gap: 10px; color: var(--tx)">
+        <svg width="32" height="32" viewBox="0 0 1024 1024" aria-hidden="true" style="display: block; flex-shrink: 0"><defs><linearGradient id="dtLgG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16A79E"></stop><stop offset="1" stop-color="#075A55"></stop></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#dtLgG)"></rect><g transform="rotate(-12 512 512) translate(512 512) scale(1.25) translate(-512 -512)"><path transform="translate(0 22)" d="M260 312H764a48 48 0 0 1 48 48V460a52 52 0 0 0 0 104V664a48 48 0 0 1-48 48H260a48 48 0 0 1-48-48V564a52 52 0 0 0 0-104V360a48 48 0 0 1 48-48z" fill="#02312E" opacity="0.28"></path><path d="M260 312H764a48 48 0 0 1 48 48V460a52 52 0 0 0 0 104V664a48 48 0 0 1-48 48H260a48 48 0 0 1-48-48V564a52 52 0 0 0 0-104V360a48 48 0 0 1 48-48z" fill="#F5FBFA"></path><path d="M404 344V680" stroke="#A8D5D0" stroke-width="12" stroke-linecap="round" stroke-dasharray="4 30"></path><circle cx="308" cy="512" r="34" fill="#0A6E69"></circle><g transform="translate(606 512) scale(0.9) translate(-606 -512)"><rect x="578" y="360" width="56" height="34" rx="10" fill="#0A6E69"></rect><rect x="594" y="388" width="24" height="30" fill="#0A6E69"></rect><rect x="688" y="398" width="30" height="44" rx="10" fill="#0A6E69" transform="rotate(45 703 420)"></rect><circle cx="606" cy="540" r="118" fill="none" stroke="#0A6E69" stroke-width="36"></circle><path d="M606 540L660 486" stroke="#0A6E69" stroke-width="30" stroke-linecap="round"></path><circle cx="606" cy="540" r="20" fill="#0A6E69"></circle></g></g></svg>
+        <span style="font-size: 16px; font-weight: 700; font-family: 'Space Grotesk', Inter, sans-serif">DondeTurno</span>
+      </a>
+      <div style="flex: 1"></div>
+      <div role="group" aria-label="{{t.langLabel}}" style="display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--sf2)">
+        <sc-for list="{{langs}}" as="l" hint-placeholder-count="2">
+          <button type="button" onClick="{{l.pick}}" aria-pressed="{{l.pressed}}" style="{{l.style}}">{{l.label}}</button>
+        </sc-for>
+      </div>
+    </div>
+  </header>
+
+  <main style="{{mainStyle}}">
+    <div role="note" style="display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--wbd); border-radius: 12px; background: var(--wbg); color: var(--wtx); font-size: 14px; line-height: 1.45">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.5"></path></svg>
+      <span><strong style="font-weight: 600; margin-right: 5px">{{t.bannerTitle}}</strong>{{t.bannerText}}</span>
+    </div>
+
+    <nav aria-label="{{t.docsLabel}}" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px">
+      <sc-for list="{{docs}}" as="d" hint-placeholder-count="2">
+        <button type="button" onClick="{{d.pick}}" aria-current="{{d.current}}" style="{{d.style}}">{{d.label}}</button>
+      </sc-for>
+    </nav>
+
+    <h1 style="{{h1Style}}">{{t.title}}</h1>
+    <p style="margin: 10px 0 0; font-size: 14px; line-height: 1.4; color: var(--tx3)">{{t.updated}}</p>
+
+    <div style="{{layoutStyle}}">
+      <aside class="toc" aria-label="{{t.tocLabel}}" style="{{tocStyle}}">
+        <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tx3); margin-bottom: 6px">{{t.tocLabel}}</div>
+        <sc-for list="{{sections}}" as="s" hint-placeholder-count="8">
+          <a href="{{s.href}}"><span style="width: 18px; flex-shrink: 0; color: var(--tx3); font-variant-numeric: tabular-nums">{{s.n}}</span><span>{{s.title}}</span></a>
+        </sc-for>
+      </aside>
+
+      <article class="prose" style="flex: 999 1 480px; min-width: 0; max-width: 700px">
+        <div style="padding: 18px 20px 20px; border: 1px solid var(--bd); border-radius: 16px; background: var(--sf)">
+          <div style="font-size: 15px; font-weight: 600">{{t.summaryTitle}}</div>
+          <ul style="margin-top: 8px; font-size: 15px">
+            <sc-for list="{{summary}}" as="b" hint-placeholder-count="3">
+              <li>{{b}}</li>
+            </sc-for>
+          </ul>
+        </div>
+
+        <sc-for list="{{sections}}" as="s" hint-placeholder-count="8">
+          <section id="{{s.id}}" style="{{secStyle}}">
+            <h2 style="{{h2Style}}"><span style="color: var(--tx3); font-weight: 500; margin-right: 10px">{{s.n}}.</span>{{s.title}}</h2>
+            <sc-for list="{{s.paras}}" as="p" hint-placeholder-count="2">
+              <p>{{p}}</p>
+            </sc-for>
+            <sc-if value="{{s.hasList}}" hint-placeholder-val="{{ false }}">
+              <ul>
+                <sc-for list="{{s.items}}" as="it" hint-placeholder-count="3">
+                  <li>{{it}}</li>
+                </sc-for>
+              </ul>
+            </sc-if>
+          </section>
+        </sc-for>
+      </article>
+    </div>
+  </main>
+
+  <div style="flex: 1"></div>
+  <footer style="border-top: 1px solid var(--bd)">
+    <div style="{{footStyle}}">
+      <span style="flex: 1 1 180px">© 2026 DondeTurno</span>
+      <sc-for list="{{docs}}" as="d" hint-placeholder-count="2">
+        <button type="button" onClick="{{d.pick}}" style="min-height: 44px; padding: 0; border: 0; background: none; color: var(--tx2); font-size: 13px; font-weight: 500">{{d.label}}</button>
+      </sc-for>
+      <a href="Public.dc.html" style="min-height: 44px; display: flex; align-items: center; color: var(--tx2); font-weight: 500">{{t.home}}</a>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"doc":{"editor":"enum","options":["terms","privacy"],"default":"terms"},"lang":{"editor":"enum","options":["es","en"],"default":"es"},"mobile":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":2668}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      doc: (props && props.doc) === 'privacy' ? 'privacy' : 'terms',
+      lang: (props && props.lang) === 'en' ? 'en' : 'es'
+    };
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const mobile = !!(this.props.mobile ?? false);
+    const st = this.state || {};
+    const doc = st.doc === 'privacy' ? 'privacy' : 'terms';
+    const lang = st.lang === 'en' ? 'en' : 'es';
+    const es = lang === 'es';
+    const terms = doc === 'terms';
+
+    // Everything below the summary is placeholder copy: only the layout is final.
+    const para = es
+      ? ['Texto de ejemplo. Este párrafo muestra cómo se ve el contenido de una sección; el texto legal definitivo lo reemplaza más adelante sin cambiar el diseño.',
+         'Segundo párrafo de ejemplo, un poco más corto, para ver el espacio entre párrafos.']
+      : ['Sample text. This paragraph shows how the content of a section looks; the final legal text replaces it later without changing the layout.',
+         'A second, slightly shorter sample paragraph, to show the spacing between paragraphs.'];
+    const item = es ? 'Ítem de ejemplo en una lista' : 'Sample item in a list';
+
+    const titles = terms
+      ? (es
+        ? ['Qué es DondeTurno', 'Quién puede registrar una escuela', 'Tu cuenta y tu escuela', 'El servicio es gratuito', 'Logo de la escuela: pago opcional', 'Uso aceptable', 'Datos de tus estudiantes', 'Suspensión y baja', 'Responsabilidad', 'Cambios en estos términos', 'Contacto']
+        : ['What DondeTurno is', 'Who can register a school', 'Your account and your school', 'The service is free', 'School logo: optional payment', 'Acceptable use', 'Your students’ data', 'Suspension and closing', 'Liability', 'Changes to these terms', 'Contact'])
+      : (es
+        ? ['Qué datos guardamos', 'Para qué los usamos', 'Con quién los compartimos', 'Cuánto tiempo los guardamos', 'Tus derechos', 'Cookies', 'Cambios en esta política', 'Contacto']
+        : ['What data we keep', 'What we use it for', 'Who we share it with', 'How long we keep it', 'Your rights', 'Cookies', 'Changes to this policy', 'Contact']);
+
+    const sections = titles.map((title, i) => {
+      const kind = i % 3;
+      return {
+        n: String(i + 1), title: title, id: 'legal-' + doc + '-' + (i + 1), href: '#legal-' + doc + '-' + (i + 1),
+        paras: kind === 0 ? [para[0], para[1]] : [para[0]],
+        hasList: kind === 1, items: kind === 1 ? [item, item, item] : []
+      };
+    });
+
+    const summary = terms
+      ? (es
+        ? ['DondeTurno es gratis para siempre, para las escuelas y para sus estudiantes.',
+           'Lo único pago es mostrar el logo de tu escuela. Es opcional, no incluye soporte y no tiene reembolso.',
+           'El pago del logo se hace con Paddle, que es quien vende y factura.']
+        : ['DondeTurno is free forever, for schools and for their students.',
+           'The only paid thing is showing your school’s logo. It is optional, comes with no support and is not refundable.',
+           'The logo payment goes through Paddle, which sells and invoices it.'])
+      : (es
+        ? ['Punto de resumen de ejemplo.', 'Otro punto de resumen de ejemplo, un poco más largo que el primero.', 'Tercer punto de ejemplo.']
+        : ['Sample summary point.', 'Another sample summary point, slightly longer than the first.', 'Third sample point.']);
+
+    const t = es ? {
+      langLabel: 'Idioma', docsLabel: 'Documentos legales', tocLabel: 'En esta página', home: 'Volver al inicio',
+      bannerTitle: 'Texto de ejemplo.', bannerText: 'Esta página muestra solo el diseño: el texto legal definitivo todavía no está escrito.',
+      title: terms ? 'Términos y condiciones' : 'Política de privacidad',
+      updated: 'Última actualización: fecha a definir',
+      summaryTitle: 'En pocas palabras'
+    } : {
+      langLabel: 'Language', docsLabel: 'Legal documents', tocLabel: 'On this page', home: 'Back to home',
+      bannerTitle: 'Placeholder text.', bannerText: 'This page shows the layout only: the final legal text is not written yet.',
+      title: terms ? 'Terms of Service' : 'Privacy Policy',
+      updated: 'Last updated: date to be set',
+      summaryTitle: 'In short'
+    };
+
+    const seg = (on) => 'height: 38px; min-width: 48px; padding: 0 12px; border: 0; border-radius: 9px; font-size: 13px; font-weight: 600; '
+      + (on ? 'background: var(--sf); color: var(--tx); box-shadow: 0 1px 2px rgba(0,0,0,0.12)' : 'background: transparent; color: var(--tx2)');
+    const tab = (on) => 'height: 44px; padding: 0 16px; border-radius: 12px; font-size: 14px; font-weight: 600; '
+      + (on ? 'border: 1px solid var(--ac); background: var(--acs); color: var(--ac)' : 'border: 1px solid var(--bd); background: var(--sf); color: var(--tx2)');
+    const pad = mobile ? '20px' : '32px';
+
+    return {
+      rootCls: 'dt' + (dark ? ' dark' : ''),
+      lang: lang, t: t, sections: sections, summary: summary,
+      rootStyle: (mobile ? 'width: 390px; min-height: 844px; ' : 'min-height: 980px; ') + 'box-sizing: border-box; display: flex; flex-direction: column',
+      barStyle: 'box-sizing: border-box; max-width: 1104px; margin: 0 auto; padding: ' + (mobile ? '8px 16px 8px 20px' : '10px 32px') + '; display: flex; align-items: center; gap: 12px',
+      mainStyle: 'box-sizing: border-box; width: 100%; max-width: 1104px; margin: 0 auto; padding: ' + (mobile ? '20px 20px 40px' : '32px 32px 72px'),
+      footStyle: 'box-sizing: border-box; max-width: 1104px; margin: 0 auto; padding: 8px ' + pad + ' 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; font-size: 13px; color: var(--tx3)',
+      h1Style: 'margin: 24px 0 0; font-weight: 700; line-height: 1.08; font-size: ' + (mobile ? '32px' : '44px'),
+      h2Style: 'margin: 0; font-weight: 600; line-height: 1.25; font-size: ' + (mobile ? '20px' : '22px'),
+      secStyle: 'margin-top: ' + (mobile ? '32px' : '40px') + '; scroll-margin-top: 16px',
+      layoutStyle: 'display: flex; flex-wrap: wrap; align-items: flex-start; gap: ' + (mobile ? '24px' : '32px 64px') + '; margin-top: ' + (mobile ? '24px' : '36px'),
+      tocStyle: mobile
+        ? 'flex: 1 1 100%; box-sizing: border-box; padding: 14px 16px 10px; border: 1px solid var(--bd); border-radius: 16px; background: var(--sf)'
+        : 'flex: 1 1 220px; max-width: 280px',
+      langs: [['es', 'ES'], ['en', 'EN']].map((l) => ({
+        label: l[1], pressed: lang === l[0] ? 'true' : 'false', style: seg(lang === l[0]),
+        pick: () => this.setState({ lang: l[0] })
+      })),
+      docs: [['terms', es ? 'Términos' : 'Terms'], ['privacy', es ? 'Privacidad' : 'Privacy']].map((d) => ({
+        label: d[1], current: doc === d[0] ? 'page' : 'false', style: tab(doc === d[0]),
+        pick: () => this.setState({ doc: d[0] })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>
