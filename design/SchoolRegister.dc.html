@@ -18,6 +18,7 @@ body{margin:0}
 .dt input::placeholder{color:var(--tx3)}
 .dt a{text-decoration:none}
 .dt .fld{width:100%;height:44px;box-sizing:border-box;padding:0 12px;border:1px solid var(--bd);border-radius:12px;background:var(--sf);color:var(--tx);font-size:14px;outline:none;appearance:none}
+.dt .fld:focus,.dt .slugbox:focus-within{outline:2px solid var(--ac);outline-offset:1px}
 .dt .lbl{display:block;font-size:13px;font-weight:600;color:var(--tx2);margin-bottom:6px}
 .dt .hint{display:block;margin-top:6px;font-size:12px;line-height:1.4;color:var(--tx3)}
 .dt input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--ac)}
@@ -50,7 +51,7 @@ a{color:var(--ac)}a:hover{color:var(--tx)}
 
         <div>
           <label class="lbl" for="sr-slug">Link de tu escuela</label>
-          <div style="display: flex; align-items: center; height: 44px; box-sizing: border-box; border: {{slugBd}}; border-radius: 12px; background: var(--sf); overflow: hidden">
+          <div class="slugbox" style="display: flex; align-items: center; height: 44px; box-sizing: border-box; border: {{slugBd}}; border-radius: 12px; background: var(--sf); overflow: hidden">
             <span style="padding: 0 2px 0 12px; font-size: 14px; color: var(--tx3); white-space: nowrap">dondeturno.app/g/</span>
             <input id="sr-slug" type="text" autocapitalize="none" spellcheck="false" placeholder="tu-escuela" value="{{slug}}" onChange="{{onSlug}}" aria-invalid="{{takenStr}}" aria-describedby="sr-slug-msg" style="flex: 1; min-width: 0; height: 42px; border: 0; background: transparent; color: var(--tx); font-size: 14px; font-weight: 600; outline: none; padding: 0 8px 0 0">
             <sc-if value="{{slugOk}}" hint-placeholder-val="{{ true }}">
