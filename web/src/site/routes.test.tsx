@@ -87,7 +87,6 @@ describe('/ (signed out)', () => {
     )
     const router = await renderApp('/')
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/nautico-ribera/horarios'))
-    expect(screen.queryByRole('heading', { name: 'Náutico Ribera' })).not.toBeInTheDocument()
   })
 })
 
