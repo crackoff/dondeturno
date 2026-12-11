@@ -556,6 +556,8 @@ checkout by itself. No sign-in is needed there.
    subscription.
 4. The gym comes from the stored row (by `paddle_subscription_id`) or, the first time, from the signed `customData`.
    Older payloads never overwrite newer ones (`paddle_updated_at`). Events for unknown gyms are logged and acknowledged.
+   The `customData` signature uses the webhook secret, so rotate that secret only when no checkout is open: a
+   checkout opened before the rotation can no longer be linked to its gym.
 5. Answers 200 once stored; 5xx makes Paddle retry.
 
 **Manage and cancel.** "Administrar pago" asks the server for a customer portal link
@@ -571,5 +573,7 @@ uses the same setup with `DT_PADDLE_ENV=sandbox` (sandbox catalog: product `pro_
 
 **Config.** `DT_PADDLE_ENV` (sandbox|production, default sandbox), `DT_PADDLE_CLIENT_TOKEN` (`test_…` in the sandbox),
 `DT_PADDLE_PRICE_ID`, `DT_PADDLE_API_KEY`, `DT_PADDLE_WEBHOOK_SECRET`; `DT_PADDLE_API_BASE` overrides the API URL in
-tests. Without a client token and price the page shows that payment is not available; without a webhook secret the
-webhook answers 503.
+tests. Checkout needs the client token, the price and the webhook secret together (the server refuses to start with a
+token but no secret); without them the page shows that payment is not available. Without an API key, events that
+need a subscription lookup are not acknowledged, so Paddle retries them once the key is set. The time zone of a school
+cannot change from the Escuela page while classes are scheduled ahead (`timezone_has_classes`).

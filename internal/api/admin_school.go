@@ -21,6 +21,8 @@ var (
 	errLogoNotPaid  = apperr.Conflict("logo_not_paid", "the school logo is not paid")
 	errLogoInvalid  = apperr.BadRequest("logo_invalid", "send one JPEG or PNG image in the multipart field \"logo\"")
 	errLogoTooLarge = apperr.New(http.StatusRequestEntityTooLarge, "logo_too_large", "logo larger than 1 MB")
+
+	errTimezoneHasClasses = apperr.Conflict("timezone_has_classes", "the time zone cannot change while classes are scheduled ahead")
 )
 
 // GetBillingConfig: (GET /billing/config) — public.
@@ -84,6 +86,9 @@ func (s *Server) GetSchool(ctx context.Context, _ GetSchoolRequestObject) (GetSc
 func (s *Server) UpdateSchool(ctx context.Context, req UpdateSchoolRequestObject) (UpdateSchoolResponseObject, error) {
 	a := auth.MustGym(ctx)
 	b := req.Body
+	if err := s.checkTimezoneChange(ctx, a.GymID(), b.Timezone); err != nil {
+		return nil, err
+	}
 	ch := platform.GymChange{Slug: b.Slug, Name: b.Name, Timezone: b.Timezone, Color: b.Color}
 	if b.Country != nil {
 		c := string(*b.Country)
@@ -97,6 +102,29 @@ func (s *Server) UpdateSchool(ctx context.Context, req UpdateSchoolRequestObject
 		return nil, err
 	}
 	return UpdateSchool200JSONResponse(out), nil
+}
+
+// checkTimezoneChange refuses a new time zone while the gym has classes to come: they are stored in UTC, so
+// they would move off the local time their weekly class says.
+func (s *Server) checkTimezoneChange(ctx context.Context, gymID uint64, tz *string) error {
+	if tz == nil {
+		return nil
+	}
+	g, err := s.Q().GetGymByID(ctx, gymID)
+	if err != nil {
+		return err
+	}
+	if *tz == g.Timezone {
+		return nil
+	}
+	n, err := s.Q().CountGymFutureSessions(ctx, store.CountGymFutureSessionsParams{GymID: gymID, StartsAt: s.now()})
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return errTimezoneHasClasses
+	}
+	return nil
 }
 
 // PutSchoolLogo: (PUT /admin/{slug}/logo) — same checks and normalizing as PUT /me/photo.

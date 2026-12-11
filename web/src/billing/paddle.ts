@@ -94,6 +94,11 @@ export async function loadPaddle(config: BillingConfig, locale: Locale = 'es'): 
   return paddle
 }
 
+/** Whether Paddle.js was already initialized in this page load (it opens `_ptxn` only while initializing). */
+export function paddleInitialized(): boolean {
+  return initialized
+}
+
 /** Subscribes to checkout events; returns the unsubscribe function. */
 export function onPaddleEvent(fn: (event: PaddleEvent) => void): () => void {
   listeners.add(fn)

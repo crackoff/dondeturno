@@ -359,4 +359,23 @@ func TestUpdateSchool(t *testing.T) {
 	env.Do("PATCH", "/api/v1/admin/"+newSlug+"/school", map[string]any{"slug": taken.Slug}, tok).ExpectError(t, 409, "slug_taken")
 	env.Do("PATCH", "/api/v1/admin/"+newSlug+"/school", map[string]any{"slug": "admin"}, tok).ExpectError(t, 400, "slug_invalid")
 	env.Do("PATCH", "/api/v1/admin/"+newSlug+"/school", map[string]any{"timezone": "Mars/Base"}, tok).ExpectError(t, 400, "timezone_invalid")
+
+	// A class ahead blocks a time zone change (classes are stored in UTC); the same zone still saves.
+	res, err := env.DB.Exec(`INSERT INTO activities (gym_id, name, color, default_duration_min, default_capacity) VALUES (?, 'Remo', '#0A6E69', 60, 10)`, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actID, _ := res.LastInsertId()
+	start := time.Now().UTC().AddDate(0, 0, 30)
+	res, err = env.DB.Exec(`INSERT INTO schedules (gym_id, name, valid_from, valid_to) VALUES (?, 'Verano', ?, ?)`, g.ID, start.AddDate(0, 0, -40), start.AddDate(0, 0, 40))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedID, _ := res.LastInsertId()
+	if _, err := env.DB.Exec(`INSERT INTO sessions (gym_id, schedule_id, activity_id, starts_at, ends_at, capacity) VALUES (?, ?, ?, ?, ?, 10)`,
+		g.ID, schedID, actID, start, start.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	env.Do("PATCH", "/api/v1/admin/"+newSlug+"/school", map[string]any{"timezone": "America/Montevideo"}, tok).ExpectError(t, 409, "timezone_has_classes")
+	env.Do("PATCH", "/api/v1/admin/"+newSlug+"/school", map[string]any{"timezone": "America/Argentina/Buenos_Aires", "name": "Ribera"}, tok).Expect(t, 200)
 }

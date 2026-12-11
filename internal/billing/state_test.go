@@ -68,6 +68,15 @@ func TestStateOf(t *testing.T) {
 		t.Fatalf("canceled, period not over: %+v", st)
 	}
 
+	// Two overlapping checkouts: one canceling, one still renewing. The longest period decides what is shown,
+	// but the renewal is not reported as canceled while another subscription renews.
+	long := sub("long", "active", end.AddDate(0, 1, 0), now)
+	long.CancelAtPeriodEnd = true
+	st = billing.StateOf([]store.GymSubscription{long, sub("short", "active", end, now)}, now)
+	if st.SubscriptionID != "long" || st.CancelAtPeriodEnd || len(st.Renewing) != 1 || st.Renewing[0] != "short" {
+		t.Fatalf("overlapping: %+v", st)
+	}
+
 	// Lapsed: the latest subscription decides; lapsed_at from ended_at, else the period end.
 	st = billing.StateOf([]store.GymSubscription{old}, now)
 	if st.Paid || !st.Lapsed() || !st.LapsedAt.Time.Equal(old.EndedAt.Time) {

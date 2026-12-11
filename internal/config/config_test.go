@@ -49,7 +49,7 @@ func TestPaddle(t *testing.T) {
 		t.Fatalf("defaults %+v", c)
 	}
 	c, err = Load(env(map[string]string{"DT_DB_DSN": "x", "DT_PADDLE_ENV": "production",
-		"DT_PADDLE_CLIENT_TOKEN": "live_abc", "DT_PADDLE_PRICE_ID": "pri_1"}))
+		"DT_PADDLE_CLIENT_TOKEN": "live_abc", "DT_PADDLE_PRICE_ID": "pri_1", "DT_PADDLE_WEBHOOK_SECRET": "pdl_ntfset_x"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +61,7 @@ func TestPaddle(t *testing.T) {
 		"token without price":      {"DT_PADDLE_CLIENT_TOKEN": "test_abc"},
 		"live token in sandbox":    {"DT_PADDLE_CLIENT_TOKEN": "live_abc", "DT_PADDLE_PRICE_ID": "pri_1"},
 		"test token in production": {"DT_PADDLE_ENV": "production", "DT_PADDLE_CLIENT_TOKEN": "test_abc", "DT_PADDLE_PRICE_ID": "pri_1"},
+		"checkout without webhook": {"DT_PADDLE_CLIENT_TOKEN": "test_abc", "DT_PADDLE_PRICE_ID": "pri_1"},
 	} {
 		m["DT_DB_DSN"] = "x"
 		if _, err := Load(env(m)); err == nil {

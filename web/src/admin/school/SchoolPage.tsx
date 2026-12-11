@@ -1,8 +1,10 @@
 // Escuela (AdminSchool*, AdminMobileSchool*): the school's data and the optional paid logo. Admin only.
 // The logo is a yearly Paddle subscription. The page opens Paddle's checkout, but only Paddle's webhook
 // turns the logo on, so after a payment the page polls until the server reports it as active.
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
+import { meKey } from '@/api/me'
 import { useBillingConfig } from '@/billing/api'
 import { eventName, onPaddleEvent, openLogoCheckout } from '@/billing/paddle'
 import { adminT as t } from '@/i18n/admin'
@@ -59,6 +61,7 @@ export function SchoolPage(): ReactElement {
   const school = useSchool(slug, confirming === 'waiting' ? POLL_MS : confirming === 'slow' ? SLOW_POLL_MS : false)
   const [editOpen, setEditOpen] = useState(false)
   const confirm = useConfirmFlow()
+  const qc = useQueryClient()
   const state = school.data?.logo.state
 
   useEffect(
@@ -74,8 +77,11 @@ export function SchoolPage(): ReactElement {
     return () => clearTimeout(timer)
   }, [confirming])
   useEffect(() => {
-    if (state === 'active') setConfirming('no')
-  }, [state])
+    if (state !== 'active' || confirming === 'no') return
+    setConfirming('no')
+    // The sidebar and the gym menus read the logo from `/me`.
+    void qc.invalidateQueries({ queryKey: meKey })
+  }, [state, confirming, qc])
 
   const header = (
     <div className="flex items-center gap-1">
@@ -467,6 +473,13 @@ function LogoCard({ school, slug, tz, mobile, confirming, confirm }: LogoCardPro
       <p role="status" className="m-0 -mt-1.5 flex items-start gap-2 text-xs leading-[1.45] text-tx2">
         {confirming === 'waiting' && <Spinner size={14} className="mt-px shrink-0 text-ac" />}
         {confirming === 'waiting' ? t('logo.confirming') : t('logo.confirmSlow')}
+      </p>
+    ) : config.isError ? (
+      <p role="alert" className="m-0 -mt-1.5 flex flex-wrap items-center gap-x-2 text-xs leading-[1.45] text-dng">
+        {t('logo.configError')}
+        <button type="button" onClick={() => void config.refetch()} className="border-0 bg-transparent p-0 text-xs font-semibold text-ac">
+          {t('retry')}
+        </button>
       </p>
     ) : !canPay && billing ? (
       <p className="m-0 -mt-1.5 text-xs leading-[1.45] text-tx3">{t('logo.payUnavailable')}</p>

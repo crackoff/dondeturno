@@ -1150,7 +1150,8 @@ paths:
       summary: Edit the school's name, link, color, country or timezone (admin only)
       description: |
         Changing `slug` changes every link of the school (`/g/{slug}`, `/admin/{slug}`). Error codes:
-        `slug_taken` (409), `slug_invalid` (400), `timezone_invalid` (400).
+        `slug_taken` (409), `slug_invalid` (400), `timezone_invalid` (400), `timezone_has_classes` (409: the time
+        zone cannot change while classes are scheduled ahead, since they are stored in UTC).
       requestBody:
         required: true
         content:

@@ -17,6 +17,8 @@ type Querier interface {
 	CountActivitySessions(ctx context.Context, arg CountActivitySessionsParams) (int64, error)
 	CountBooked(ctx context.Context, arg CountBookedParams) (int64, error)
 	CountBookedBySessions(ctx context.Context, arg CountBookedBySessionsParams) ([]CountBookedBySessionsRow, error)
+	// Classes still to come (a time zone change would move them off their local time).
+	CountGymFutureSessions(ctx context.Context, arg CountGymFutureSessionsParams) (int64, error)
 	CountMembershipsForUser(ctx context.Context, userID uint64) (int64, error)
 	// Messages queued or sent to a phone since a time (failed ones never reached it). Daily cap.
 	CountRecentSMSForPhone(ctx context.Context, arg CountRecentSMSForPhoneParams) (int64, error)

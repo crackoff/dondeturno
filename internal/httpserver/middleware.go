@@ -189,7 +189,7 @@ func CSRF(cfg config.Config, multipart func(path string) bool, log *slog.Logger)
 			if ct != "" || hasBody {
 				mt, _, _ := mime.ParseMediaType(ct)
 				want := "application/json"
-				if multipart(r.URL.Path) {
+				if r.Method == http.MethodPut && multipart(r.URL.Path) { // uploads only; DELETE stays JSON
 					want = "multipart/form-data"
 				}
 				if mt != want {
@@ -223,7 +223,7 @@ func LimitBody(multipart func(path string) bool) Middleware {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Body != nil {
 				limit := int64(64 << 10)
-				if multipart(r.URL.Path) {
+				if r.Method == http.MethodPut && multipart(r.URL.Path) {
 					limit = 2 << 20
 				}
 				r.Body = http.MaxBytesReader(w, r.Body, limit)

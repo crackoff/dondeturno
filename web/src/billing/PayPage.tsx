@@ -7,7 +7,7 @@ import { useCommonT } from '@/i18n/common'
 import { useDocumentLang, useLocale } from '@/i18n/locale'
 import { Button, IconAlert, IconCheck, IconExternal, MessageScreen, PoweredBy, Spinner } from '@/ui'
 import { useBillingConfig } from './api'
-import { eventName, loadPaddle, onPaddleEvent, openTransaction } from './paddle'
+import { eventName, loadPaddle, onPaddleEvent, openTransaction, paddleInitialized } from './paddle'
 
 type Status = 'loading' | 'open' | 'done' | 'closed' | 'error'
 
@@ -36,7 +36,10 @@ export function PayPage(): ReactElement {
   const billing = config.data
   useEffect(() => {
     if (!txn || !billing) return
-    loadPaddle(billing, locale).catch(() => setStatus('error'))
+    // Back on this page after leaving it (browser history): Paddle.js is already set up and will not open
+    // `_ptxn` again by itself, so open the transaction explicitly.
+    const open = paddleInitialized() ? openTransaction(billing, txn, locale) : loadPaddle(billing, locale)
+    open.catch(() => setStatus('error'))
   }, [txn, billing, locale])
 
   const footer = <PoweredBy label={t('app.poweredBy')} />

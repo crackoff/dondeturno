@@ -67,9 +67,12 @@ func (s *Server) BuildMe(ctx context.Context, u store.User) (Me, error) {
 	if err != nil {
 		return Me{}, err
 	}
+	// The logo is optional decoration: if its subscriptions cannot be read, show initials rather than fail
+	// (BuildMe also finishes a sign-in whose one-time link is already used).
 	subs, err := s.Q().ListGymSubscriptionsForUser(ctx, u.ID)
 	if err != nil {
-		return Me{}, err
+		s.Logger.Error("load logo subscriptions", "user_id", u.ID, "err", err)
+		subs = nil
 	}
 	logos := billing.StatesByGym(subs, s.now())
 	me := Me{

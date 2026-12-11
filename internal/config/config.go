@@ -48,8 +48,11 @@ type Config struct {
 	PaddleAPIBase       string // override for tests; default from PaddleEnv
 }
 
-// PaddleCheckout reports whether the logo checkout can be offered (client token and price configured).
-func (c Config) PaddleCheckout() bool { return c.PaddleClientToken != "" && c.PaddlePriceID != "" }
+// PaddleCheckout reports whether the logo checkout can be offered: client token, price and webhook secret
+// (the secret signs the checkout's customData, and only the webhook turns the logo on).
+func (c Config) PaddleCheckout() bool {
+	return c.PaddleClientToken != "" && c.PaddlePriceID != "" && c.PaddleWebhookSecret != ""
+}
 
 // Production reports whether DT_ENV=production.
 func (c Config) Production() bool { return c.Env == "production" }
@@ -160,6 +163,9 @@ func Load(get func(string) string) (Config, error) {
 	}
 	if (c.PaddleClientToken == "") != (c.PaddlePriceID == "") {
 		errs = append(errs, errors.New("DT_PADDLE_CLIENT_TOKEN and DT_PADDLE_PRICE_ID must be set together"))
+	}
+	if c.PaddleClientToken != "" && c.PaddleWebhookSecret == "" {
+		errs = append(errs, errors.New("DT_PADDLE_CLIENT_TOKEN needs DT_PADDLE_WEBHOOK_SECRET: a payment without the webhook never turns the logo on"))
 	}
 	if t := c.PaddleClientToken; t != "" && (c.PaddleEnv == "sandbox") != strings.HasPrefix(t, "test_") {
 		errs = append(errs, fmt.Errorf("DT_PADDLE_CLIENT_TOKEN does not match DT_PADDLE_ENV=%s (sandbox tokens start with test_)", c.PaddleEnv))

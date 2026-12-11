@@ -135,22 +135,27 @@ func (s *Service) Cancel(ctx context.Context, gymID, actorID uint64) (LogoState,
 	if !st.Subscribed {
 		return LogoState{}, ErrNoSubscription
 	}
-	if !st.Paid || st.CancelAtPeriodEnd || (st.Status != StatusActive && st.Status != StatusPastDue && st.Status != StatusTrialing) {
+	if !st.Paid || len(st.Renewing) == 0 {
 		return LogoState{}, ErrNotRenewing
 	}
-	sub, err := s.API.CancelAtPeriodEnd(ctx, st.SubscriptionID)
-	if err != nil {
-		s.log().Error("paddle cancel failed", "gym_id", gymID, "subscription", st.SubscriptionID, "err", err)
-		return LogoState{}, ErrPaddleFailed
-	}
-	err = database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
-		if err := s.save(ctx, q, gymID, sub, "api.cancel"); err != nil {
-			return err
+	// Every renewal stops (two overlapping checkouts make two subscriptions).
+	for _, id := range st.Renewing {
+		sub, err := s.API.CancelAtPeriodEnd(ctx, id)
+		if err != nil {
+			s.log().Error("paddle cancel failed", "gym_id", gymID, "subscription", id, "err", err)
+			return LogoState{}, ErrPaddleFailed
 		}
-		return audit(ctx, q, gymID, actorID, "logo.cancel", map[string]any{"subscription_id": sub.ID})
-	})
-	if err != nil {
-		return LogoState{}, err
+		// Who asked is recorded as soon as Paddle has accepted, even if saving the new state fails below
+		// (the webhook brings the state later).
+		if err := audit(ctx, store.New(s.DB), gymID, actorID, "logo.cancel", map[string]any{"subscription_id": id}); err != nil {
+			s.log().Error("audit logo.cancel failed", "gym_id", gymID, "subscription", id, "err", err)
+		}
+		err = database.InTx(ctx, s.DB, func(_ *sql.Tx, q *store.Queries) error {
+			return s.save(ctx, q, gymID, sub, "api.cancel")
+		})
+		if err != nil {
+			return LogoState{}, err
+		}
 	}
 	return s.State(ctx, gymID)
 }

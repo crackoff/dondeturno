@@ -43,8 +43,10 @@ type LogoState struct {
 	CustomerID     string
 	// PaidUntil is the end of the current period while paid (null when Paddle has none, e.g. paused).
 	PaidUntil sql.NullTime
-	// CancelAtPeriodEnd: the renewal was canceled; the logo stays until PaidUntil.
+	// CancelAtPeriodEnd: nothing renews any more; the logo stays until PaidUntil.
 	CancelAtPeriodEnd bool
+	// Renewing lists the subscriptions that Paddle will charge again (two checkouts can overlap).
+	Renewing []string
 	// LapsedAt is when the last subscription stopped paying (only when not paid).
 	LapsedAt sql.NullTime
 }
@@ -52,12 +54,25 @@ type LogoState struct {
 // Lapsed reports whether the gym paid before and does not now (the Lapsed boards).
 func (l LogoState) Lapsed() bool { return l.Subscribed && !l.Paid }
 
+// Renews reports whether Paddle will charge the subscription again.
+func Renews(s store.GymSubscription) bool {
+	switch s.Status {
+	case StatusActive, StatusTrialing, StatusPastDue:
+		return !s.CancelAtPeriodEnd
+	}
+	return false
+}
+
 // StateOf picks the deciding subscription of one gym's subscriptions.
 func StateOf(subs []store.GymSubscription, now time.Time) LogoState {
 	var best *store.GymSubscription
+	var renewing []string
 	paid := false
 	for i := range subs {
 		s := &subs[i]
+		if Renews(*s) {
+			renewing = append(renewing, s.PaddleSubscriptionID)
+		}
 		p := Paid(*s, now)
 		switch {
 		case best == nil:
@@ -72,18 +87,16 @@ func StateOf(subs []store.GymSubscription, now time.Time) LogoState {
 		return LogoState{}
 	}
 	st := LogoState{
-		Paid:              paid,
-		Subscribed:        true,
-		Status:            best.Status,
-		SubscriptionID:    best.PaddleSubscriptionID,
-		CustomerID:        best.PaddleCustomerID,
-		CancelAtPeriodEnd: best.CancelAtPeriodEnd,
+		Paid:           paid,
+		Subscribed:     true,
+		Status:         best.Status,
+		SubscriptionID: best.PaddleSubscriptionID,
+		CustomerID:     best.PaddleCustomerID,
+		Renewing:       renewing,
 	}
 	if paid {
 		st.PaidUntil = best.CurrentPeriodEnd
-		if best.Status == StatusCanceled {
-			st.CancelAtPeriodEnd = true
-		}
+		st.CancelAtPeriodEnd = len(renewing) == 0
 		return st
 	}
 	switch {

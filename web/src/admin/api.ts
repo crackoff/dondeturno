@@ -334,7 +334,17 @@ function useSchoolDone(): (school: School) => Promise<void> {
 
 export function useUpdateSchool(slug: string): UseMutationResult<School, Error, SchoolUpdate> {
   const done = useSchoolDone()
-  return useMutation({ mutationFn: (body) => api.patch<School>(`${base(slug)}/school`, body), onSuccess: done })
+  return useMutation({
+    mutationFn: (body) => api.patch<School>(`${base(slug)}/school`, body),
+    onSuccess: async (school) => {
+      if (school.gym.slug !== slug) {
+        // The URL, the route guard and the cached `/me` all carry the old slug: load the new address fresh.
+        window.location.assign(`/admin/${encodeURIComponent(school.gym.slug)}/escuela`)
+        return
+      }
+      await done(school)
+    },
+  })
 }
 
 /** `PUT /admin/{slug}/logo`: square JPEG made in the browser first, like the profile photo. */

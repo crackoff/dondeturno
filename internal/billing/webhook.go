@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -172,9 +173,9 @@ func (s *Service) subscriptionOf(ctx context.Context, ev Event) (*Subscription, 
 			return nil, nil // one-off transaction: not a logo subscription
 		}
 		if s.API == nil {
-			s.log().Warn("paddle webhook: DT_PADDLE_API_KEY not set, cannot refresh the subscription",
-				"event_type", ev.EventType, "subscription", ref.SubscriptionID)
-			return nil, nil
+			// Not acknowledged, so Paddle retries and the event is applied once the key is set.
+			return nil, fmt.Errorf("paddle webhook: DT_PADDLE_API_KEY not set, cannot refresh subscription %s for %s",
+				ref.SubscriptionID, ev.EventType)
 		}
 		actx, cancel := context.WithTimeout(ctx, apiTimeout)
 		defer cancel()
