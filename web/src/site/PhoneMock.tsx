@@ -40,22 +40,22 @@ const AGENDA: SampleDay[] = [
   {
     label: 'Hoy · mar 8 dic',
     classes: [
-      { from: '08:00', to: '10:00', color: RED, name: 'Kayak Surf', meta: '2 h · quedan 4 lugares', state: 'booked' },
-      { from: '09:00', to: '11:00', color: GREEN, name: 'SUP', meta: 'Se superpone con Kayak Surf', state: 'clash' },
+      { from: '08:00', to: '09:00', color: RED, name: 'Yoga', meta: '1 h · quedan 4 lugares', state: 'booked' },
+      { from: '08:30', to: '09:30', color: GREEN, name: 'Pilates', meta: 'Se superpone con Yoga', state: 'clash' },
     ],
   },
   {
     label: 'Mañana · mié 9 dic',
     classes: [
-      { from: '09:00', to: '11:00', color: BLUE, name: 'Láser', meta: '2 h · quedan 5 lugares', state: 'open' },
-      { from: '11:00', to: '13:00', color: SKY, name: 'Windsurf · Wingfoil', meta: '2 h · sin lugares', state: 'full' },
+      { from: '18:00', to: '19:00', color: BLUE, name: 'Natación', meta: '1 h · quedan 5 lugares', state: 'open' },
+      { from: '19:00', to: '20:00', color: SKY, name: 'Funcional', meta: '1 h · sin lugares', state: 'full' },
     ],
   },
   {
     label: 'jue 10 dic',
     classes: [
-      { from: '08:00', to: '10:00', color: RED, name: 'Kayak Todes', meta: '2 h · quedan 6 lugares', state: 'open' },
-      { from: '10:00', to: '11:30', color: ORANGE, name: 'Pampero', meta: '1 h 30 min · quedan 2 lugares', state: 'booked' },
+      { from: '07:00', to: '07:45', color: RED, name: 'Spinning', meta: '45 min · quedan 6 lugares', state: 'open' },
+      { from: '19:30', to: '20:30', color: ORANGE, name: 'Stretching', meta: '1 h · quedan 2 lugares', state: 'booked' },
     ],
   },
 ]
@@ -78,9 +78,9 @@ export function PhoneMock({ label }: { label: string }): ReactElement {
         <div inert aria-hidden="true" className="relative h-[844px] w-[390px] origin-top-left overflow-hidden bg-bg" style={{ transform: 'scale(var(--s))' }}>
           <GlassCard className="absolute inset-x-3 top-3 z-10 p-2">
             <div className="flex items-center gap-2.5 pl-1">
-              <GymTile name="Náutico Ribera" color="#0A6E69" size={36} mark />
+              <GymTile name="Escuela Demo" color="#0A6E69" size={36} />
               <div className="min-w-0 flex-1">
-                <div className="truncate font-display text-[19px] leading-[1.2] font-bold">Náutico Ribera</div>
+                <div className="truncate font-display text-[19px] leading-[1.2] font-bold">Escuela Demo</div>
                 <div className="mt-px text-[13px] text-tx2">Diciembre 2026</div>
               </div>
               <span className="flex h-11 w-10 items-center justify-center text-tx2">
